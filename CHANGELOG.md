@@ -25,6 +25,10 @@ All notable changes to this project are documented here. The format follows
 - `moc doctor` derives the hooks directory from the config pin, `core.hooksPath` or
   git's default instead of trusting a recorded absolute path.
 
+### Published
+
+- npm: `merge-on-commit@1.0.28` on 2026-12-04.
+
 ## [1.0.27] - 2026-12-03
 
 ### Added
