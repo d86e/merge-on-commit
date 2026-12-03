@@ -108,7 +108,15 @@ git clone https://github.com/d86e/merge-on-commit
 cd /path/to/repo && node /path/to/merge-on-commit/bin/moc.js init
 ```
 
-An existing `pre-commit` or `prepare-commit-msg` hook is kept and chained automatically.## Agents: commit without touching the index or the working tree
+An existing `pre-commit` or `prepare-commit-msg` hook is kept and chained automatically.
+
+The installed hooks contain no machine paths. At commit time they resolve `moc` from the
+repository's `node_modules/.bin` (a normal npm install), then `PATH`, then
+`npx --yes merge-on-commit@latest`; when none of those resolves they print one line and
+let the commit through. Nothing is pinned to the node binary or checkout that ran `init`.
+`moc init --pin` is the only way to record an absolute hooks directory in
+`.git/merge-on-commit/config.json` (that copy is then local to the machine); by default
+the file holds just the tool name, version and install time.## Agents: commit without touching the index or the working tree
 
 A normal `git commit` can only commit what is on disk. An agent that edited a private copy, or that must not disturb a half-finished edit, needs to commit content that is not in the working tree. That is what `moc commit` does:
 

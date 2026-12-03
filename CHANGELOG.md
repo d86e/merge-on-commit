@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.28] - 2026-12-04
+
+### Fixed
+
+- The generated `pre-commit` and `prepare-commit-msg` hooks no longer pin the node
+  binary and checkout that ran `init`. They resolve `moc` when they run: the
+  repository's `node_modules/.bin/moc` first, then `moc` on `PATH`, then
+  `npx --yes merge-on-commit@latest`; when nothing resolves they print one line and let
+  the commit through. The replaced hook is still chained first, by basename, so the order
+  is unchanged.
+- `moc init` now writes a portable `.git/merge-on-commit/config.json`
+  (schemaVersion, tool, version, installedAt) instead of recording the node binary,
+  the checkout and the absolute hooks directory. Legacy files are migrated on the next
+  `init`, keeping `installedAt`. `moc init --pin` is the explicit opt-in for a
+  machine-only hooks path; `moc doctor` reports legacy files and missing pinned paths.
+
+### Changed
+
+- `moc doctor` derives the hooks directory from the config pin, `core.hooksPath` or
+  git's default instead of trusting a recorded absolute path.
+
 ## [1.0.27] - 2026-12-03
 
 ### Added

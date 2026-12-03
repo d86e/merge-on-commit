@@ -4,7 +4,7 @@ import { git, out } from "./git.js";
 import { readJson, relativeToRepo, repoInfo } from "./repo.js";
 import { commitPaths } from "./commit.js";
 import { preCommit, prepareCommitMsg } from "./hooks.js";
-import { init } from "./init.js";
+import { MARKER, VERSION as TOOL_VERSION, init, legacyFields } from "./init.js";
 import { listConflicts, renderConflicts } from "./status.js";
 
 const VERSION = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -13,7 +13,8 @@ const USAGE = [
   "merge-on-commit " + VERSION,
   "",
   "USAGE",
-  "  moc init [--hooks-path <dir>] [--force]      install the hooks",
+  "  moc init [--hooks-path <dir>] [--pin] [--force]  install the hooks",
+  "  moc init --pin                    keep the hooks dir in config.json (local machine only)",
   "  moc commit -m <msg> [targets...]             commit without touching the index or working tree",
   "  moc status [--json]                          list recorded conflicts",
   "  moc doctor                                   check the environment",
@@ -52,19 +53,25 @@ function parsePairs(values) {
 function commandInit(argv) {
   let hooksPath;
   let force = false;
+  let pin = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--hooks-path") hooksPath = takeValue(argv, i++, "--hooks-path");
     else if (argv[i] === "--force") force = true;
+    else if (argv[i] === "--pin") pin = true;
     else fail("unknown option: " + argv[i], 2);
   }
   const repo = repoInfo(process.cwd());
-  const result = init(repo, { hooksPath, force });
+  const result = init(repo, { hooksPath, force, pin });
   for (const entry of result.results) {
     const label = path.relative(repo.top, entry.installed);
     const note = entry.previous ? " (previous hook kept as " + entry.previous + ")" : "";
     process.stdout.write("installed " + label + note + "\n");
   }
   process.stdout.write("hooks dir: " + result.hooksDir + "\n");
+  if (result.legacy.length > 0) {
+    process.stdout.write("migrated config: dropped machine paths (" + result.legacy.join(", ") + ")\n");
+  }
+  if (result.config.pin) process.stdout.write("pinned hooks dir in config.json: " + result.config.pin + "\n");
 }
 
 function commandCommit(argv) {
@@ -133,17 +140,30 @@ function commandDoctor() {
   const pair = versionParts(gitVersion);
   const modern = pair[0] > 2 || (pair[0] === 2 && pair[1] >= 40);
   const config = readJson(path.join(repo.stateDir, "config.json"), null);
-  const target = config && config.hooksDir ? config.hooksDir : repo.hooksDir;
+  const legacy = legacyFields(config);
+  const pinned = config && typeof config.pin === "string" && path.isAbsolute(config.pin) ? config.pin : null;
+  const hooksPath = git(["config", "--get", "core.hooksPath"], { cwd: repo.top, allowFail: true }).stdout.trim();
+  // The hooks directory is re-derived, not read from config.json: a pinned path
+  // is the only record, core.hooksPath / git's default otherwise.
+  const target = pinned || (hooksPath ? path.resolve(repo.top, hooksPath) : repo.hooksDir);
   const installed = ["pre-commit", "prepare-commit-msg"].every((hook) => {
     const file = path.join(target, hook);
-    return fs.existsSync(file) && fs.readFileSync(file, "utf8").includes("# merge-on-commit");
+    return fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(MARKER);
   });
-  const hooksPath = git(["config", "--get", "core.hooksPath"], { cwd: repo.top, allowFail: true }).stdout.trim();
+  let configRow;
+  if (legacy.length > 0) {
+    configRow = ["config", "legacy machine paths (" + legacy.join(", ") + "); fix: moc init", false];
+  } else if (pinned) {
+    configRow = ["config pin", pinned + " (this machine only)", fs.existsSync(pinned)];
+  } else {
+    configRow = ["config", "portable, merge-on-commit " + TOOL_VERSION, true];
+  }
   const rows = [
     ["node", process.version, true],
     ["git", gitVersion, modern],
     ["hooks installed", String(installed), installed],
     ["core.hooksPath", hooksPath || "(unset)", !hooksPath || path.resolve(repo.top, hooksPath) === target],
+    configRow,
   ];
   let failed = false;
   for (const row of rows) {

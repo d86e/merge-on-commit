@@ -110,6 +110,12 @@ cd /path/to/repo && node /path/to/merge-on-commit/bin/moc.js init
 
 已存在的 `pre-commit` / `prepare-commit-msg` 会被保留并自动链式调用。
 
+装出来的钩子不含任何机器路径。提交时按顺序解析 `moc`：仓库自己的 `node_modules/.bin`
+（正常 npm 安装）、`PATH`、`npx --yes merge-on-commit@latest`；都解析不到就打印一行提示，
+放行提交。钩子不绑定执行 `init` 的 node 或 checkout。只有 `moc init --pin` 会在
+`.git/merge-on-commit/config.json` 里记录绝对钩子目录（该文件从此只对本机有效）；默认配置
+只记录工具名、版本与安装时间。
+
 ## agent：跨过暂存区提交
 
 普通 `git commit` 只能提交磁盘上的内容。agent 改的是私有副本、或者不能惊动别人写到一半的文件时，需要提交**不在工作区里**的内容，这就是 `moc commit`：

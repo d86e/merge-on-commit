@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 
 export const CLI = path.resolve(import.meta.dirname, "..", "bin", "moc.js");
+export const PACKAGE = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "package.json"), "utf8"));
+export const VERSION = PACKAGE.version;
 
 export function git(cwd, args, options = {}) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", ...options });
@@ -18,12 +20,29 @@ export function moc(cwd, args, options = {}) {
   return { status: result.status, stdout: result.stdout || "", stderr: result.stderr || "" };
 }
 
-export function makeRepo() {
+/** Install node_modules/.bin/<name>, the layout npm creates next to this checkout. */
+export function installLocalBin(dir, name = "moc", target = CLI) {
+  const binDir = path.join(dir, "node_modules", ".bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  const file = path.join(binDir, name);
+  fs.writeFileSync(file, "#!/bin/sh\nexec node " + JSON.stringify(target) + ' "$@"\n');
+  fs.chmodSync(file, 0o755);
+  return file;
+}
+
+/**
+ * Throwaway repository. By default it carries a local install of moc, because
+ * that is what an npm user has; tests that exercise hook resolution itself pass
+ * { installLocal: false }.
+ */
+export function makeRepo({ installLocal = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moc-test-"));
   git(dir, ["init", "-q", "."]);
   git(dir, ["config", "user.email", "test@example.com"]);
   git(dir, ["config", "user.name", "Test"]);
   git(dir, ["config", "commit.gpgsign", "false"]);
+  fs.writeFileSync(path.join(dir, ".gitignore"), "node_modules/\n");
+  if (installLocal) installLocalBin(dir);
   return dir;
 }
 
