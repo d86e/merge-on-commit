@@ -83,14 +83,19 @@ git commit -am "human: line 1"   # both changes are in the commit
 
 ## Install
 
-Not on npm yet — install straight from GitHub:
-
 ```bash
-npx github:d86e/merge-on-commit init       # installs .git/hooks/{pre-commit,prepare-commit-msg}
-npx github:d86e/merge-on-commit doctor     # check git version and hook state
+npx merge-on-commit init       # installs .git/hooks/{pre-commit,prepare-commit-msg}
+npx merge-on-commit doctor     # check git version and hook state
 ```
 
-Or clone it and run the CLI directly:
+Or install it globally:
+
+```bash
+npm install -g merge-on-commit
+cd /path/to/repo && moc init
+```
+
+Without npm (straight from source):
 
 ```bash
 git clone https://github.com/d86e/merge-on-commit
