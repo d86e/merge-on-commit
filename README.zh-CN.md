@@ -83,16 +83,18 @@ git commit -am "A: 第 1 行"   # 两处改动都在
 
 ## 安装
 
+还没发 npm，直接从 GitHub 安装：
+
 ```bash
-npx merge-on-commit init       # 安装 .git/hooks/{pre-commit,prepare-commit-msg}
-npx merge-on-commit doctor     # 检查 git 版本与钩子状态
+npx github:d86e/merge-on-commit init       # 安装 .git/hooks/{pre-commit,prepare-commit-msg}
+npx github:d86e/merge-on-commit doctor     # 检查 git 版本与钩子状态
 ```
 
-也可以全局安装：
+或者克隆下来直接用 CLI：
 
 ```bash
-npm install -g merge-on-commit
-cd /path/to/repo && moc init
+git clone https://github.com/d86e/merge-on-commit
+cd /path/to/repo && node /path/to/merge-on-commit/bin/moc.js init
 ```
 
 已存在的 `pre-commit` / `prepare-commit-msg` 会被保留并自动链式调用。
