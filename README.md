@@ -23,7 +23,7 @@ No branches. No worktrees. No change to how anybody works.
 **Not built for**
 
 - teams that already give every agent its own `git worktree` — you do not have this problem
-- making two processes write the same file at the same moment — that is an operating-system concern, not a commit-time one
+- preventing two processes from writing the same file at the same moment — that is an operating-system concern; reconciling the writes happens at commit time
 
 ---
 
@@ -55,6 +55,26 @@ git only reports conflicts when you merge two lines of history. For "two writers
 | Staged content is based on an old version, merge is clean | commits the three-way merge |
 | Staged content is based on an old version, merge conflicts | commits the conflict markers, records `Merge-Conflict: <id>` in the message |
 | Staged content is current | does nothing |
+
+## Why concurrency pays off
+
+**Two agents editing the same file at the same time is normal. It should not require taking turns.**
+
+Without a merge at commit time, each agent reads the file, edits it and commits; the later commit silently overwrites whatever the earlier one wrote. No error, no conflict, no warning.
+
+With merge-on-commit, when the second commit is based on an older version of the file, the pre-commit hook performs a three-way merge — `base` is the version both writers started from, `ours` is the staged content, `theirs` is the other agent's committed content — and commits the merged result. Changes each side made to different regions both survive.
+
+If both sides changed the same region, the commit still lands, with the conflict markers preserved and the conflict id recorded in the message (see [Conflicts](#conflicts)). The markers look like this:
+
+```
+<<<<<<< HEAD
+const timeout = 30;
+=======
+const timeout = 60;
+>>>>>>> staged
+```
+
+To resolve, edit the file to keep the intended combination — usually both sides — remove the markers, `git add` and commit again. Nothing is silently dropped: the other side is either merged in or visible as markers.
 
 ## Why "three-way"
 
