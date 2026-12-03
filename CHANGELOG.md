@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.27] - 2026-12-03
+
+### Added
+
+- Releases publish from CI with npm trusted publishing (OIDC): no tokens, no 2FA
+  prompts, and a signed provenance attestation on every tarball.
+
 ## [1.0.26] - 2026-12-03
 
 ### Changed
@@ -40,6 +47,7 @@ All notable changes to this project are documented here. The format follows
 - `moc doctor`: checks node, git >= 2.40, hook installation and `core.hooksPath`.
 - `MOC_DISABLE=1` to skip both hooks for a single command.
 
+[1.0.27]: https://github.com/d86e/merge-on-commit/releases/tag/v1.0.27
 [1.0.26]: https://github.com/d86e/merge-on-commit/releases/tag/v1.0.26
 [1.0.25]: https://github.com/d86e/merge-on-commit/releases/tag/v1.0.25
 [1.0.24]: https://github.com/d86e/merge-on-commit/releases/tag/v1.0.24
