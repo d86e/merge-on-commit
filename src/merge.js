@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { git, out } from "./git.js";
-import { headBlob, isBinary, resolveBase } from "./base.js";
+import { blobText, hasConflictMarkers, headBlob, isBinary, resolveBase } from "./base.js";
 import { ensureStateDir } from "./repo.js";
 
 /** Split NUL-separated git output into entries. */
@@ -27,10 +27,14 @@ export function stagedChanges(repo) {
  * Which staged paths carry content that was written from an older version.
  * Returns entries { path, base, head } — empty when nothing is stale.
  */
-export function findStale(repo, { bases = {} } = {}) {
+export function findStale(repo, { bases = {}, exclude = new Set() } = {}) {
   const stale = [];
   const skipped = [];
   for (const change of stagedChanges(repo)) {
+    if (exclude.has(change.path)) {
+      skipped.push({ path: change.path, reason: "resolving-conflict" });
+      continue;
+    }
     if (change.status !== "M" && change.status !== "T") {
       skipped.push({ path: change.path, reason: "not-a-modification" });
       continue;
@@ -56,6 +60,33 @@ export function findStale(repo, { bases = {} } = {}) {
     stale.push({ path: change.path, base, head });
   }
   return { stale, skipped };
+}
+
+/**
+ * Staged paths whose HEAD version still carries conflict markers: the committer
+ * is resolving a conflict that a previous commit recorded. These must never be
+ * merged again, or the markers would nest.
+ */
+export function findResolutions(repo) {
+  const resolutions = [];
+  for (const change of stagedChanges(repo)) {
+    if (change.status !== "M" && change.status !== "T") continue;
+    const head = headBlob(repo, change.path);
+    if (!head) continue;
+    if (!hasConflictMarkers(blobText(repo, head))) continue;
+    resolutions.push({ path: change.path });
+  }
+  return resolutions;
+}
+
+/** Conflict ids recorded in the message of HEAD. */
+export function headConflictIds(repo) {
+  const body = git(["log", "-1", "--format=%B"], { cwd: repo.top, allowFail: true }).stdout;
+  const ids = [];
+  const pattern = /^Merge-Conflict:\s*(\S+)\s*$/gm;
+  let match;
+  while ((match = pattern.exec(body)) !== null) ids.push(match[1]);
+  return ids;
 }
 
 /** Tree of the current index. */

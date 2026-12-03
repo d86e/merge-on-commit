@@ -130,7 +130,7 @@ Merge-Conflict: 6195547c6ba1
 Conflicted-Paths: index.js
 ```
 
-谁提交谁解，解决后正常提交并加一行 `Resolve: 6195547c6ba1`。查看未解决的：
+谁提交谁解，解决后正常提交即可：钩子发现 HEAD 还带着标记，就不再合并、原样提交，并自动补一行 `Resolve: 6195547c6ba1`。查看未解决的：
 
 ```bash
 moc status

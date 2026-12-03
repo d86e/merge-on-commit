@@ -113,3 +113,32 @@ test("new files staged by the other writer survive the merge", () => {
   assert.equal(show(dir, "HEAD", "index.js"), "L1-bash\nL2\nL3-agent");
   assert.equal(show(dir, "HEAD", "added.txt"), "new file");
 });
+
+test("resolving a committed conflict does not nest markers", () => {
+  const dir = setup();
+  write(dir, "agent.js", "L1\nOURS\nL3\n");
+  moc(dir, ["commit", "-m", "agent: L2", "--set", "index.js=agent.js"]);
+  write(dir, "index.js", "L1\nTHEIRS\nL3\n");
+  git(dir, ["add", "index.js"]);
+  git(dir, ["commit", "-qm", "bash: L2"]);
+
+  const conflictBody = git(dir, ["log", "-1", "--format=%B"]);
+  const id = (conflictBody.match(/Merge-Conflict:\s*(\S+)/) || [])[1];
+  assert.ok(id, "conflict id missing");
+
+  write(dir, "index.js", "L1\nMERGED\nL3\n");
+  git(dir, ["add", "index.js"]);
+  git(dir, ["commit", "-qm", "resolve the conflict"]);
+
+  const blob = show(dir, "HEAD", "index.js");
+  assert.equal(blob, "L1\nMERGED\nL3", "resolution must be committed verbatim");
+  assert.doesNotMatch(blob, /<<<<<<</);
+
+  const body = git(dir, ["log", "-1", "--format=%B"]);
+  assert.match(body, new RegExp("Resolve: " + id));
+
+  const status = JSON.parse(moc(dir, ["status", "--json"]).stdout);
+  const entry = status.find((item) => item.id === id);
+  assert.ok(entry, "conflict missing from status");
+  assert.equal(entry.resolved, true);
+});

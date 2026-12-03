@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { applyTree, mergeId, mergeStale } from "./merge.js";
+import { applyTree, findResolutions, headConflictIds, mergeId, mergeStale } from "./merge.js";
 import { ensureStateDir, readJson, repoInfo, writeJson } from "./repo.js";
 
 const PENDING = "pending.json";
@@ -16,19 +16,35 @@ export function preCommit() {
   if (process.env.MOC_DISABLE === "1") return 0;
   try {
     const repo = repoInfo(process.cwd());
-    const merge = mergeStale(repo);
-    if (!merge) return 0;
-    if (merge.merged === merge.staged) return 0;
 
-    applyTree(repo, merge.merged);
+    // A commit that resolves a conflict recorded by an earlier commit must never
+    // be merged again: its HEAD still carries the markers, so a merge would nest
+    // them. Detect it first and leave the content exactly as staged.
+    const resolutions = findResolutions(repo);
+    const exclude = new Set(resolutions.map((entry) => entry.path));
+    const merge = mergeStale(repo, { exclude });
+    const didMerge = Boolean(merge) && merge.merged !== merge.staged;
+    if (!didMerge && resolutions.length === 0) return 0;
 
-    const id = mergeId(merge);
-    const paths = merge.stale.map((entry) => entry.path);
+    const pending = { at: Date.now(), resolve: resolutions.length > 0 ? headConflictIds(repo) : [] };
+
+    if (didMerge) {
+      applyTree(repo, merge.merged);
+      pending.id = mergeId(merge);
+      pending.conflicted = merge.conflicted;
+      pending.paths = merge.stale.map((entry) => entry.path);
+    }
+
     const stateDir = ensureStateDir(repo);
-    writeJson(path.join(stateDir, PENDING), { id, conflicted: merge.conflicted, paths, at: Date.now() });
+    writeJson(path.join(stateDir, PENDING), pending);
 
-    const label = merge.conflicted ? "conflict committed" : "merged";
-    process.stderr.write("[merge-on-commit] " + label + ": " + paths.join(", ") + "\n");
+    if (didMerge) {
+      const label = merge.conflicted ? "conflict committed" : "merged";
+      process.stderr.write("[merge-on-commit] " + label + ": " + pending.paths.join(", ") + "\n");
+    }
+    if (resolutions.length > 0) {
+      process.stderr.write("[merge-on-commit] resolution recorded: " + resolutions.map((entry) => entry.path).join(", ") + "\n");
+    }
     return 0;
   } catch (error) {
     process.stderr.write("[merge-on-commit] skipped: " + (error && error.message) + "\n");
@@ -50,8 +66,13 @@ export function prepareCommitMsg(messageFile, source) {
     if (pending.conflicted) {
       lines.push("Merge-Conflict: " + pending.id);
       lines.push("Conflicted-Paths: " + pending.paths.join(", "));
-    } else {
+    } else if (pending.paths) {
       lines.push("Merged-Stale: " + pending.paths.join(", "));
+    }
+    for (const id of pending.resolve || []) lines.push("Resolve: " + id);
+    if (lines.length === 0) {
+      fs.rmSync(file, { force: true });
+      return 0;
     }
 
     const existing = fs.readFileSync(messageFile, "utf8");

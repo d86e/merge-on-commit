@@ -136,7 +136,7 @@ Merge-Conflict: 6195547c6ba1
 Conflicted-Paths: index.js
 ```
 
-Whoever committed resolves it and commits again, adding `Resolve: 6195547c6ba1`. List what is still open:
+Whoever committed resolves it and commits again. The hook notices that HEAD still carries markers, leaves the resolved content exactly as staged (never merging it again), and records `Resolve: 6195547c6ba1` in the new commit automatically. List what is still open:
 
 ```bash
 moc status

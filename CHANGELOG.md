@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.24] - 2026-12-03
+
+### Fixed
+
+- A commit that resolves a recorded conflict is never merged again. Previously the
+  hook compared the resolved content against the marker version of HEAD and nested
+  a second set of conflict markers into the file.
+- The resolution commit now records `Resolve: <id>` automatically, so `moc status`
+  shows the conflict as resolved without any manual trailer.
+
 ## [1.0.23] - 2026-12-03
 
 ### Added
@@ -18,4 +28,5 @@ All notable changes to this project are documented here. The format follows
 - `moc doctor`: checks node, git >= 2.40, hook installation and `core.hooksPath`.
 - `MOC_DISABLE=1` to skip both hooks for a single command.
 
+[1.0.24]: https://github.com/d86e/merge-on-commit/releases/tag/v1.0.24
 [1.0.23]: https://github.com/d86e/merge-on-commit/releases/tag/v1.0.23
