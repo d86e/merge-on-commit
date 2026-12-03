@@ -1,5 +1,11 @@
 # merge-on-commit
 
+[English](README.md) · **简体中文**
+
+[![CI](https://github.com/d86e/merge-on-commit/actions/workflows/ci.yml/badge.svg)](https://github.com/d86e/merge-on-commit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![git](https://img.shields.io/badge/git-%3E%3D2.40-orange.svg)](https://git-scm.com/)
+
 **多个 agent（或 agent 加人）共用一个 git 工作区时，git 不会提醒你"这次提交的内容已经落后了"：后提交的人用自己那份旧内容，把别人刚提交的改动整份覆盖——不报错、不冲突、无声无息。**
 
 merge-on-commit 是一个装一次就生效的 git 钩子。每次 `git commit` 前，它检查暂存内容是否基于旧版本；是，就自动三方合并再提交；合不上，就把冲突标记写进文件并照常提交，交给提交的人自己解——不阻塞任何人。
