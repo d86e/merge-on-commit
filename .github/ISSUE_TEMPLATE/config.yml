@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question
+    url: https://github.com/d86e/merge-on-commit/discussions
+    about: Ask about usage, design tradeoffs, or whether this fits your setup

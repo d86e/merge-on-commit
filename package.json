@@ -1,0 +1,47 @@
+{
+  "name": "merge-on-commit",
+  "version": "1.0.23",
+  "description": "A git hook that three-way merges stale commits in a shared working tree. No branches, no worktrees.",
+  "type": "module",
+  "bin": {
+    "moc": "bin/moc.js",
+    "merge-on-commit": "bin/moc.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:watch": "node --test --watch test/",
+    "lint": "node scripts/lint.mjs",
+    "demo": "bash scripts/demo.sh"
+  },
+  "keywords": [
+    "git",
+    "hook",
+    "merge",
+    "three-way-merge",
+    "multi-agent",
+    "ai-agents",
+    "git-hooks",
+    "concurrency"
+  ],
+  "license": "MIT",
+  "author": "Tommy <thf85@qq.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/d86e/merge-on-commit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/d86e/merge-on-commit/issues"
+  },
+  "homepage": "https://github.com/d86e/merge-on-commit#readme"
+}

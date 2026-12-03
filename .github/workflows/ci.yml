@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Check git version
+        run: git --version
+      - name: Unit tests
+        run: npm test
+      - name: Install into a scratch repository
+        run: |
+          set -euo pipefail
+          repo="$(mktemp -d)"
+          cd "$repo"
+          git init -q .
+          git config user.email ci@example.com
+          git config user.name CI
+          echo "L1" > a.txt
+          git add a.txt && git commit -qm base
+          node "$GITHUB_WORKSPACE/bin/moc.js" init
+          node "$GITHUB_WORKSPACE/bin/moc.js" doctor
+          sh -n .git/hooks/pre-commit
+          sh -n .git/hooks/prepare-commit-msg

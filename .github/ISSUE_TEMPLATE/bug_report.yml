@@ -1,0 +1,47 @@
+name: Bug report
+description: Something merged wrongly, did not merge, or blocked a commit
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. A minimal reproduction (two shells, one repository)
+        is worth more than a long description.
+  - type: input
+    id: version
+    attributes:
+      label: merge-on-commit version
+      description: Output of `moc --version`
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Output of `node -v`, `git --version`, OS
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands for both writers, in order
+      placeholder: |
+        1. git commit -am "agent: line 3"
+        2. edit line 1 with stale content
+        3. git commit -am "human: line 1"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include `moc status` and the commit message trailers when relevant
+    validations:
+      required: true
