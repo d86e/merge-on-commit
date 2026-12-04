@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - README and CHANGELOG aligned with the current hook behavior (runtime CLI resolution,
   portable config).
 
+### Published
+
+- npm: `merge-on-commit@1.0.30` on 2026-12-04.
+
 ## [1.0.29] - 2026-12-04
 
 ### Documentation
