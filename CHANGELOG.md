@@ -1,3 +1,10 @@
+## [1.0.29] - 2026-12-04
+
+### Documentation
+
+- Explain why concurrent writers pay off now that hive-consensus announces scope paths
+  instead of taking exclusive leases: merge-on-commit is what makes the overlap safe.
+
 # Changelog
 
 All notable changes to this project are documented here. The format follows
