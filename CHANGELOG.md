@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.30] - 2026-12-04
+
+### Documentation
+
+- README and CHANGELOG aligned with the current hook behavior (runtime CLI resolution,
+  portable config).
+
 ## [1.0.29] - 2026-12-04
 
 ### Documentation
