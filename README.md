@@ -12,7 +12,7 @@ merge-on-commit is a git hook you install once. Before every `git commit` it che
 
 No branches. No worktrees. No change to how anybody works.
 
-> ~600 lines of core, zero dependencies, git >= 2.40
+> ~900 lines of core, zero dependencies, git >= 2.40
 
 **Built for**
 
@@ -136,7 +136,9 @@ repository's `node_modules/.bin` (a normal npm install), then `PATH`, then
 let the commit through. Nothing is pinned to the node binary or checkout that ran `init`.
 `moc init --pin` is the only way to record an absolute hooks directory in
 `.git/merge-on-commit/config.json` (that copy is then local to the machine); by default
-the file holds just the tool name, version and install time.## Agents: commit without touching the index or the working tree
+the file holds just the tool name, version and install time.
+
+## Agents: commit without touching the index or the working tree
 
 A normal `git commit` can only commit what is on disk. An agent that edited a private copy, or that must not disturb a half-finished edit, needs to commit content that is not in the working tree. That is what `moc commit` does:
 
@@ -199,12 +201,16 @@ worktree is space isolation: one directory per writer. This is time isolation: o
 jj gives every workspace its own directory and makes conflicts first-class. This keeps one directory and borrows only the conflict handling.
 
 **Does it rewrite history?**
+
 No. It decides the content of the commit being created. Nothing already committed is touched.
+
 **Does it touch the working tree?**
+
 Never from a hook or from `moc commit`. Only `git` itself moves files when you check out.
 
 **What if two agents commit at the same time?**
-`update-ref <new> <old>` is compare-and-swap, so the loser merges and retries. No lock file, no daemon.
+`update-ref <new> <old>` is compare-and-swap, so the loser merges and retries; there is no
+daemon and no coordination state to keep in sync.
 
 ## Development
 
