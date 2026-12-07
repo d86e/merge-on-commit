@@ -39,6 +39,10 @@ All notable changes to this project are documented here. The format follows
 - Nine new dirty-check tests: staged conflict markers, trailing whitespace, a clean
   pass, untracked junk paths, ignored junk, `MOC_JUNK_ALLOW` exceptions,
   `MOC_CHECK_DISABLE=1`, default-pattern matching, and fail-open on an internal error.
+### Published
+
+- npm: `merge-on-commit@2.2.0` on 2026-12-08.
+
 ## [2.1.0] - 2026-12-07
 
 ### Added
