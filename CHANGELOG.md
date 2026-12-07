@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.3] - 2026-12-07
+
+### Added
+
+- **Mechanical conflict recovery in the pre-commit hook.** A conflicted three-way
+  merge is retried once on the conflicted paths: import/require-only hunks become a
+  deduplicated union (comments kept, stable order, nothing deleted), files are
+  re-normalized with the repository formatter or conservative whitespace rules, then
+  merged again with `git merge-file`. Bounded (5s per file, 15s per pass), fail-open,
+  `MOC_RENORMALIZE_DISABLE=1` opts out, no dependency added.
+- **`moc train --onto <ref> --range <a..b> [--test <cmd>]`** (alias `moc merge-train`):
+  replays a commit range in a temporary worktree, runs affected tests after each
+  commit, ejects conflicting or failing commits and continues, then fast-forwards what
+  passed. Reports merged/ejected/skipped with reasons and always cleans up.
+- README (English and 简体中文) documents both behaviors and their limits.
+
+### Tests
+
+- 35 tests pass, including the merge train smoke and conflict-recovery cases.
 ## [1.1.0] - 2026-12-07
 
 ### Added
