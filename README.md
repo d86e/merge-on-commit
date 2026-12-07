@@ -221,6 +221,28 @@ Budgets: 5 seconds per conflicted file and 15 seconds for the whole pass. No dep
 is added — a formatter is used only if the repository already installed it. Escape
 hatch: `MOC_RENORMALIZE_DISABLE=1 git commit ...` commits the raw markers.
 
+### Why not AST merge (yet)
+
+Parsing both sides into syntax trees and printing a merged tree sounds like the natural next
+step after mechanical recovery, but it is deliberately not what this hook does:
+
+- **Research-grade.** A correct AST merge has to model every construct of every language,
+  plus the generated code around it; the known approaches in this space are research
+  prototypes, not a dependency to put behind `git commit`.
+- **Silent semantic errors.** A syntax-valid tree can still drop a side effect or take one
+  side's meaning, and the commit succeeds with plausible-looking wrong code. Conflict markers
+  fail visibly, which is what a merge tool should do.
+- **Language and format cost.** Every language, formatter and file type needs a parser and a
+  printer; unsupported files need a fallback anyway, and a printer rewrites lines the writer
+  never touched.
+- **Dependency and hook-latency cost.** A parser is a large dependency for a tool that ships
+  none today, and running it inside the pre-commit hook adds latency to every commit.
+
+So the tool recovers only mechanical conflicts: import unions, one re-normalization pass with
+the repository's own formatter, the layered merge train for landing a branch, and markers for
+everything that still conflicts. A semantic merge needs its own staged design first; this
+section will be re-checked when it lands.
+
 ## Merge train
 
 When a long-running branch has to land on a target that moved, `moc train` replays it

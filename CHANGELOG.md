@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Documentation
+
+- README (en + zh): add "Why not AST merge (yet)" / "为什么暂不做 AST merge" — a correct AST merge is research-grade, hides semantic errors behind plausible-looking commits, and costs a parser/printer per language plus hook latency and a large dependency; the tool therefore stays at mechanical recovery (import unions, one re-normalization pass with the repository's own formatter, the layered merge train, and conflict markers), and the section will be re-checked when a semantic merge has a staged design.
+
 ## [2.1.0] - 2026-12-07
 
 ### Added
