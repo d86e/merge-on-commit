@@ -40,3 +40,11 @@ jobs:
           node "$GITHUB_WORKSPACE/bin/moc.js" doctor
           sh -n .git/hooks/pre-commit
           sh -n .git/hooks/prepare-commit-msg
+          # Merge train smoke: replay one commit onto main in a throwaway worktree.
+          git checkout -qb train-smoke
+          echo train >> a.txt
+          git add -A && git commit -qm "train smoke"
+          git checkout -q main
+          node "$GITHUB_WORKSPACE/bin/moc.js" train --onto main --range main..train-smoke --test "true" | tee train.out
+          grep -q "merged 1, ejected 0, skipped 0" train.out
+          test "$(git worktree list --porcelain | grep -c '^worktree ')" = "1"

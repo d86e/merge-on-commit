@@ -37,7 +37,7 @@ export function installLocalBin(dir, name = "moc", target = CLI) {
  */
 export function makeRepo({ installLocal = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moc-test-"));
-  git(dir, ["init", "-q", "."]);
+  git(dir, ["init", "-q", "-b", "main", "."]);
   git(dir, ["config", "user.email", "test@example.com"]);
   git(dir, ["config", "user.name", "Test"]);
   git(dir, ["config", "commit.gpgsign", "false"]);

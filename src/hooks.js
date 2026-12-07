@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { applyTree, findResolutions, headConflictIds, mergeId, mergeStale } from "./merge.js";
+import { retryConflictedMerge } from "./renormalize.js";
 import { ensureStateDir, readJson, repoInfo, writeJson } from "./repo.js";
 
 const PENDING = "pending.json";
@@ -22,7 +23,20 @@ export function preCommit() {
     // them. Detect it first and leave the content exactly as staged.
     const resolutions = findResolutions(repo);
     const exclude = new Set(resolutions.map((entry) => entry.path));
-    const merge = mergeStale(repo, { exclude });
+    let merge = mergeStale(repo, { exclude });
+    // A conflicted three-way merge is retried once: conflicted files are
+    // re-normalized (formatter when the repo has one, conservative whitespace
+    // otherwise) and import-only conflict hunks are unioned. Anything that still
+    // conflicts keeps the committed markers; failures are never fatal.
+    let retry = null;
+    if (merge && merge.conflicted && process.env.MOC_RENORMALIZE_DISABLE !== "1") {
+      try {
+        retry = retryConflictedMerge(repo, merge);
+        if (retry.tree !== merge.merged) merge = { ...merge, merged: retry.tree, conflicted: retry.conflicted };
+      } catch (error) {
+        process.stderr.write("[merge-on-commit] re-normalize skipped: " + (error && error.message) + "\n");
+      }
+    }
     const didMerge = Boolean(merge) && merge.merged !== merge.staged;
     if (!didMerge && resolutions.length === 0) return 0;
 
@@ -41,6 +55,10 @@ export function preCommit() {
     if (didMerge) {
       const label = merge.conflicted ? "conflict committed" : "merged";
       process.stderr.write("[merge-on-commit] " + label + ": " + pending.paths.join(", ") + "\n");
+    }
+    if (retry && retry.replacements.length > 0) {
+      const label = retry.conflicted ? "re-normalized (some markers remain)" : "re-normalized";
+      process.stderr.write("[merge-on-commit] " + label + ": " + retry.replacements.join(", ") + "\n");
     }
     if (resolutions.length > 0) {
       process.stderr.write("[merge-on-commit] resolution recorded: " + resolutions.map((entry) => entry.path).join(", ") + "\n");

@@ -3,6 +3,7 @@ import path from "node:path";
 import { git, out } from "./git.js";
 import { readJson, relativeToRepo, repoInfo } from "./repo.js";
 import { commitPaths } from "./commit.js";
+import { renderTrainReport, runTrain } from "./train.js";
 import { preCommit, prepareCommitMsg } from "./hooks.js";
 import { MARKER, VERSION as TOOL_VERSION, init, legacyFields } from "./init.js";
 import { listConflicts, renderConflicts } from "./status.js";
@@ -17,6 +18,9 @@ const USAGE = [
   "  moc init --pin                    keep the hooks dir in config.json (local machine only)",
   "  moc commit -m <msg> [targets...]             commit without touching the index or working tree",
   "  moc status [--json]                          list recorded conflicts",
+  "  moc train --onto <ref> --range <a..b> [--test <cmd>]",
+  "                                            replay a commit range onto <ref>, test each commit,",
+  "                                            fast-forward the commits that pass (alias: merge-train)",
   "  moc doctor                                   check the environment",
   "  moc hook <name> [args...]                    internal: called by git",
   "",
@@ -123,6 +127,29 @@ function commandCommit(argv) {
   process.stdout.write(result.commit.slice(0, 8) + " " + marker + "on " + result.branch + "\n");
 }
 
+function commandTrain(argv) {
+  let onto;
+  let range;
+  let testCommand;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--onto") onto = takeValue(argv, i++, arg);
+    else if (arg === "--range") range = takeValue(argv, i++, arg);
+    else if (arg === "--test") testCommand = takeValue(argv, i++, arg);
+    else if (arg.startsWith("-")) fail("unknown option: " + arg, 2);
+    else fail("unexpected argument: " + arg, 2);
+  }
+  if (!onto) fail("train needs --onto <ref>", 2);
+  if (!range) fail("train needs --range <a..b>", 2);
+  const repo = repoInfo(process.cwd());
+  const report = runTrain(repo, { onto, range, testCommand });
+  process.stdout.write(renderTrainReport(report) + "\n");
+  for (const entry of report.ejected) {
+    if (entry.detail) process.stderr.write("--- " + entry.short + " test output ---\n" + entry.detail + "\n");
+  }
+  process.exit(report.ejected.length > 0 ? 1 : 0);
+}
+
 function commandStatus(argv) {
   const json = argv.includes("--json");
   const conflicts = listConflicts();
@@ -193,6 +220,7 @@ function main(argv) {
   }
   if (command === "init") return commandInit(rest);
   if (command === "commit") return commandCommit(rest);
+  if (command === "train" || command === "merge-train") return commandTrain(rest);
   if (command === "status") return commandStatus(rest);
   if (command === "doctor") return commandDoctor(rest);
   if (command === "hook") return commandHook(rest);

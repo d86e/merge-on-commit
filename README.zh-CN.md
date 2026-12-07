@@ -53,7 +53,7 @@ git 只在"合并两条历史"时报冲突。对"两个写者共用一个工作�
 | 情况 | 行为 |
 | --- | --- |
 | 基于旧版本，能合 | 提交三方合并的结果 |
-| 基于旧版本，冲突 | 提交冲突标记，信息里记 `Merge-Conflict: <id>` |
+| 基于旧版本，冲突 | 先自动回收机械性冲突（格式化 / import），仍冲突的部分带标记提交并记 `Merge-Conflict: <id>` |
 | 内容是最新的 | 什么都不做 |
 
 ## 为什么并发有价值
@@ -174,7 +174,61 @@ moc status
 moc status --json
 ```
 
+### 机械性冲突的自动回收
+
+带标记提交之前，钩子会对**冲突文件**重试一次；没有冲突的路径不会被格式化或改写：
+
+1. **import 并集**：若一个冲突块两侧只有单行 `import`、`export ... from` 或 `require`
+   语句（允许注释与空行），则替换为去重并集。保留注释、顺序稳定（当前侧在前，另一侧
+   独有的语句追加在后）、不删除任何一行，因此副作用 import 的顺序不变。含其它代码的
+   冲突块原样保留。
+2. **重新规范化后再合并**：如果仓库配置并安装了格式化器（`.prettierrc*`、
+   `prettier.config.*`、`package.json#prettier`，其次 `.eslintrc*`、
+   `eslint.config.*`、`package.json#eslintConfig`），先用它格式化 base/ours/theirs，
+   再用 `git merge-file` 重新合并。没有可用格式化器时退化为**保守的空白规范化**：
+   CRLF/CR 归一为 LF（写回时恢复原行尾）、去掉行尾空白、只保留一个结尾换行。
+3. 仍然冲突的部分保留标记，照旧以 `Merge-Conflict:` 提交。格式化器报错、崩溃或超时都
+   按 fail-open 处理：提交结果与没有重试时完全一致。
+
+预算：单个冲突文件 5 秒，整轮 15 秒。不新增依赖——只有仓库自己已安装格式化器时才会调用。
+逃生口：`MOC_RENORMALIZE_DISABLE=1 git commit ...` 直接提交原始标记。
+
+## 合并列车
+
+当一条长期分支需要落到已经前进的目标分支上时，`moc train` 会在临时 worktree 里逐提交
+重放、每个提交后跑受影响测试，只把通过的提交快进到目标分支：
+
+```bash
+moc train --onto main --range main..feature --test "pnpm --filter ...[HEAD] test"
+# 别名：moc merge-train ...
+```
+
+- range 就是普通的 git range（`<base>..<head>`）；提交按从旧到新在临时 worktree 里以
+  cherry-pick 重放，你运行命令的那个 checkout 永远不会进入 rebase 或冲突状态。
+- 测试：默认每个提交后运行 `pnpm --filter "...[<parent>]" test`（parent 是该次
+  cherry-pick 的基点，因此该过滤器选中被重放提交影响的包）。`--test "<命令>"` 可覆盖，
+  命令在 worktree 里用 `sh -c` 执行。没有 pnpm 时跳过测试，并在每条 merged 记录与报告
+  中明确写 `tests: skipped: pnpm not found`，绝不默认"测试通过"。
+- 冲突或测试失败的提交会被 **eject**：worktree 回滚到前一状态、该提交不落地、报告原因，
+  列车继续处理下一个提交。range 里的 merge commit 会以原因 **skipped**。
+- 所有通过的提交在 worktree 中累积，最后快进到目标分支。目标分支若正被检出，就在那个
+  worktree 里做 fast-forward，让索引与工作区一起前进；否则用 old-value CAS 更新 ref。
+- 报告逐条列出 `merged` / `ejected` / `skipped` 及原因，最后给出
+  `merged N, ejected M, skipped K` 汇总与快进结果。只要有提交被 eject，退出码为 1；
+  否则为 0。
+- 临时 worktree 与其临时 hooks 目录在任何情况下（含异常）都会清理；失败时主 checkout
+  保持原样（不会留下 `CHERRY_PICK_HEAD` 或半合并状态）。
+
+限制：`--onto` 必须是本地分支（只有分支才能快进）；merge commit 不会被重放；测试命令面对
+的是原样仓库（不会自动安装依赖）；列车只做 fast-forward，从不 push。
+
 ## 限制
+
+- **冲突自动回收是尽力而为**：只处理冲突路径，只有仓库已安装格式化器时才使用它，每个文件
+  5 秒（总共 15 秒）；回收不了的仍保留普通冲突标记。
+- **import 并集只支持单行语句**：多行 import（以及含其它代码的冲突块）留给人工处理；并集
+  从不删除 import。
+- **合并列车会跳过 merge commit，且只做快进**：它不能替代对测试覆盖不到部分的审查。
 
 - **钩子可以被绕过**：IDE 提交（libgit2）、`git commit --no-verify`、改掉 `core.hooksPath` 都不会跑。用 `moc doctor` 和 `status` 审计。
 - **删除、改名、二进制文件跳过**，原样保留。

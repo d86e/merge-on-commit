@@ -4,6 +4,34 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-07
+
+### Added
+
+- Mechanical conflict recovery in the pre-commit hook. A conflicted three-way merge is
+  retried once, only on the conflicted paths: import/require-only conflict hunks are
+  replaced by a deduplicated union (comments kept, stable order, nothing deleted), and
+  base/ours/theirs are re-normalized with the repository's own formatter (prettier or
+  eslint config plus a locally installed binary) or with conservative whitespace
+  normalization, then merged again with `git merge-file`. Budget: 5 s per file, 15 s
+  per pass; failures and timeouts fail open (the original markers are committed).
+  `MOC_RENORMALIZE_DISABLE=1` opts out. No dependency is added.
+- `moc train --onto <ref> --range <a..b> [--test <cmd>]` (alias `moc merge-train`):
+  replay a commit range onto a local branch in a temporary worktree, run the affected
+  tests after each commit (`pnpm --filter "...[<parent>]" test` by default, `--test`
+  override, explicit `tests: skipped: pnpm not found` when pnpm is unavailable), eject
+  commits that conflict or fail their tests and continue, then fast-forward what
+  passed. The report lists `merged` / `ejected` / `skipped` with reasons and a
+  `merged N, ejected M, skipped K` summary; the temporary worktree and hooks directory
+  are always removed and no cherry-pick state is left behind.
+
+### Changed
+
+- README (English and 简体中文) documents automatic conflict recovery and the merge
+  train, including their limits.
+- New source modules: `src/run.js`, `src/format.js`, `src/imports.js`,
+  `src/renormalize.js`, `src/train.js`.
+- Test repositories are created on branch `main`.
 ## [1.0.30] - 2026-12-04
 
 ### Documentation

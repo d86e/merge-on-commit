@@ -53,7 +53,7 @@ git only reports conflicts when you merge two lines of history. For "two writers
 | Situation | Behavior |
 | --- | --- |
 | Staged content is based on an old version, merge is clean | commits the three-way merge |
-| Staged content is based on an old version, merge conflicts | commits the conflict markers, records `Merge-Conflict: <id>` in the message |
+| Staged content is based on an old version, merge conflicts | retries mechanical conflicts (formatting / imports), then commits what still conflicts as markers with `Merge-Conflict: <id>` |
 | Staged content is current | does nothing |
 
 ## Why concurrency pays off
@@ -184,7 +184,82 @@ moc status
 moc status --json
 ```
 
+### Automatic recovery of mechanical conflicts
+
+Before a conflicted file is committed with markers, the hook retries that file once.
+Only the paths that actually conflicted are considered:
+
+1. **Import union.** A conflict hunk whose two sides are only single-line `import`,
+   `export ... from` or `require` statements (comments and blank lines allowed) is
+   replaced by the deduplicated union. Comments are kept, the order is stable (the
+   current side first, then statements only the other side has) and nothing is ever
+   deleted, so side-effect import order is preserved. A hunk containing any other code
+   is left byte for byte.
+2. **Re-normalize and merge again.** The three sides are formatted with the
+   repository's own formatter when it is configured and installed
+   (`.prettierrc*`, `prettier.config.*`, `package.json#prettier`, then
+   `.eslintrc*`, `eslint.config.*`, `package.json#eslintConfig`), and the formatted
+   base/ours/theirs are merged again with `git merge-file`. With no usable formatter
+   the fallback is conservative whitespace normalization: CRLF/CR become LF (the
+   original line ending is restored on write), trailing spaces are trimmed, and one
+   final newline is kept.
+3. Whatever still conflicts keeps its markers and is committed with `Merge-Conflict:`
+   as before. A formatter error, crash or timeout fails open: the commit lands exactly
+   as it would without the retry.
+
+Budgets: 5 seconds per conflicted file and 15 seconds for the whole pass. No dependency
+is added — a formatter is used only if the repository already installed it. Escape
+hatch: `MOC_RENORMALIZE_DISABLE=1 git commit ...` commits the raw markers. Paths that
+merged cleanly are never formatted or rewritten.
+
+## Merge train
+
+When a long-running branch has to land on a target that moved, `moc train` replays it
+commit by commit in a throwaway worktree, runs the affected tests after each commit,
+and fast-forwards only the commits that pass:
+
+```bash
+moc train --onto main --range main..feature --test "pnpm --filter ...[HEAD] test"
+# alias: moc merge-train ...
+```
+
+- The range is the usual git range (`<base>..<head>`); commits are replayed oldest
+  first as cherry-picks in a temporary worktree, so the checkout you run the command
+  from never enters a rebase or conflict state.
+- Tests: by default it runs `pnpm --filter "...[<parent>]" test` after each commit
+  (the parent is the commit the cherry-pick was based on, so the filter selects the
+  packages the replayed commit affects). `--test "<command>"` overrides the command;
+  it runs with `sh -c` inside the worktree. When `pnpm` is not available the tests are
+  skipped and both the merged entries and the report say
+  `tests: skipped: pnpm not found` — nothing is silently assumed to pass.
+- A commit that conflicts or whose tests fail is **ejected**: the worktree is reset to
+  the previous state, nothing from that commit lands, the reason is reported, and the
+  train continues with the next commit. Merge commits in the range are **skipped**
+  with a reason.
+- Everything that passed accumulates in the worktree and is fast-forwarded onto the
+  target branch at the end. If the target branch is checked out, the fast-forward runs
+  in that worktree so its index and files follow; otherwise the ref is updated with an
+  old-value compare-and-swap.
+- The report lists every commit as `merged`, `ejected` or `skipped` with a reason, then
+  a `merged N, ejected M, skipped K` summary and the fast-forward result. The exit code
+  is 1 when any commit was ejected, 0 otherwise.
+- The temporary worktree and its temporary hooks directory are always removed, also on
+  errors, and the main checkout is left exactly as it was on any failure (no
+  `CHERRY_PICK_HEAD`, no half merge).
+
+Limitations: `--onto` must name a local branch (only a branch can be fast-forwarded);
+merge commits are not replayed; the test command gets the repository as-is (no
+dependency install is attempted); the train only fast-forwards and never pushes.
+
 ## Limits
+
+- **Automatic conflict recovery is best effort.** It only touches conflicted paths,
+  uses a formatter only when the repository already installed one, and gives each file
+  5s (15s total); anything it cannot resolve keeps the normal conflict markers.
+- **Import unions are single-line only.** Multi-line imports (and any hunk containing
+  other code) are left for a human. The union never deletes an import.
+- **The merge train skips merge commits and only fast-forwards.** It is not a substitute
+  for reviewing what the tests do not cover.
 
 - **Hooks can be bypassed.** IDE commits (libgit2), `git commit --no-verify` and a changed `core.hooksPath` never run them. Use `moc doctor` and the `status` command to audit.
 - **Deletes, renames and binary files are skipped.** They are left exactly as staged.
@@ -220,7 +295,7 @@ cd merge-on-commit
 npm test          # node:test, no dependencies
 ```
 
-Layout: `bin/moc.js` (CLI), `src/{git,repo,base,merge,commit,hooks,init,status,cli}.js`, `test/`.
+Layout: `bin/moc.js` (CLI), `src/{git,repo,base,merge,commit,hooks,init,status,cli,run,format,imports,renormalize,train}.js`, `test/`.
 
 ## License
 
