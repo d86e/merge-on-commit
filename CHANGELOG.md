@@ -13,6 +13,10 @@ All notable changes to this project are documented here. The format follows
   re-normalization, and only falls back to the original markers when that fails.
 - The merge-train section restates what `moc train` does and its limits (test command,
   ejected commits, cleanup); no code or behavior change in this release.
+### Published
+
+- npm: `merge-on-commit@2.0.4` on 2026-12-07.
+
 ## [2.0.3] - 2026-12-07
 
 ### Added
