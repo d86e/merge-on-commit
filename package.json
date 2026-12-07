@@ -1,6 +1,6 @@
 {
   "name": "merge-on-commit",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "A git hook that three-way merges stale commits in a shared working tree. No branches, no worktrees.",
   "type": "module",
   "bin": {

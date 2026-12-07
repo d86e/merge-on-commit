@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.4] - 2026-12-07
+
+### Documentation
+
+- README documents mechanical conflict recovery as an upgrade from a direct three-way
+  merge: the hook first retries with import/require unions and formatter
+  re-normalization, and only falls back to the original markers when that fails.
+- The merge-train section restates what `moc train` does and its limits (test command,
+  ejected commits, cleanup); no code or behavior change in this release.
 ## [2.0.3] - 2026-12-07
 
 ### Added
