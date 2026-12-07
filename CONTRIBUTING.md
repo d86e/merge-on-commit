@@ -40,9 +40,12 @@ Publishing runs from CI with [npm trusted publishing](https://docs.npmjs.com/tru
 no tokens, no 2FA prompts, a signed provenance attestation per release.
 
 1. Bump `version` in `package.json` and add a `CHANGELOG.md` entry.
-2. Commit, then `git tag -a v<version> -m "v<version>" && git push origin main v<version>`.
-3. Publish a GitHub release for that tag. `.github/workflows/publish.yml` picks it up,
-   verifies that the tag matches `package.json`, runs the tests and calls `npm publish --provenance`.
+2. Commit and push to main: the version change makes `.github/workflows/publish.yml` run
+   the tests and call `npm publish --provenance` for that version. A version that is
+   already on npm is skipped, so the run stays green.
+3. Optionally tag and push the release: `git tag -a v<version> -m "v<version>" && git push origin v<version>`.
+   A `v*` tag push triggers the same workflow and is a no-op for an already-published
+   version. A GitHub release is release notes only; it no longer triggers a publish.
 
 The workflow requires `id-token: write` and a trusted publisher configured on npmjs.com
 (package settings -> Trusted publishing -> GitHub Actions -> repository `d86e/merge-on-commit`,
