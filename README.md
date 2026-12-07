@@ -8,7 +8,7 @@
 
 **When several agents (or agents and humans) share one git checkout, git will not tell you that your commit is based on an old version. The later commit silently overwrites the earlier one — no error, no conflict, no warning.**
 
-merge-on-commit is a git hook you install once. Before every `git commit` it checks whether the staged content was written from an older version of the file. If it was, it three-way merges the two versions and commits the result. If the two versions genuinely conflict, it commits the conflict markers and lets the committer resolve them — nobody is blocked.
+merge-on-commit is a git hook you install once. Before every `git commit` it checks whether the staged content was written from an older version of the file. If it was, it three-way merges the two versions and commits the result. If the two versions genuinely conflict, it first retries the mechanical conflicts automatically (import union plus the repository's own formatter, see [Automatic recovery](#automatic-recovery-of-mechanical-conflicts)); what still conflicts is committed with markers and a `Merge-Conflict` id, and the committer resolves it — nobody is blocked.
 
 No branches. No worktrees. No change to how anybody works.
 
@@ -64,7 +64,7 @@ Without a merge at commit time, each agent reads the file, edits it and commits;
 
 With merge-on-commit, when the second commit is based on an older version of the file, the pre-commit hook performs a three-way merge — `base` is the version both writers started from, `ours` is the staged content, `theirs` is the other agent's committed content — and commits the merged result. Changes each side made to different regions both survive.
 
-If both sides changed the same region, the commit still lands, with the conflict markers preserved and the conflict id recorded in the message (see [Conflicts](#conflicts)). The markers look like this:
+If both sides changed the same region, the commit still lands; before writing markers the hook retries the conflicted paths once for mechanical recovery, so only hunks that remain conflict keep their markers and a `Merge-Conflict` id (see [Conflicts](#conflicts)). The markers look like this:
 
 ```
 <<<<<<< HEAD
@@ -177,7 +177,10 @@ Merge-Conflict: 6195547c6ba1
 Conflicted-Paths: index.js
 ```
 
-Whoever committed resolves it and commits again. The hook notices that HEAD still carries markers, leaves the resolved content exactly as staged (never merging it again), and records `Resolve: 6195547c6ba1` in the new commit automatically. List what is still open:
+When the automatic retry resolves every conflicted path, no markers are written: the commit
+records `Merged-Stale: <paths>` and there is nothing left for a human. When hunks still
+conflict, the markers above are committed and whoever committed resolves them and commits
+again. The hook notices that HEAD still carries markers, leaves the resolved content exactly as staged (never merging it again), and records `Resolve: 6195547c6ba1` in the new commit automatically. List what is still open:
 
 ```bash
 moc status
@@ -186,8 +189,9 @@ moc status --json
 
 ### Automatic recovery of mechanical conflicts
 
-Before a conflicted file is committed with markers, the hook retries that file once.
-Only the paths that actually conflicted are considered:
+This is the upgrade from a plain direct three-way merge: previously a conflicted file was
+committed with markers straight away. Now the hook retries each conflicted path once before
+writing markers, and only the paths that actually conflicted are considered:
 
 1. **Import union.** A conflict hunk whose two sides are only single-line `import`,
    `export ... from` or `require` statements (comments and blank lines allowed) is
@@ -204,13 +208,18 @@ Only the paths that actually conflicted are considered:
    original line ending is restored on write), trailing spaces are trimmed, and one
    final newline is kept.
 3. Whatever still conflicts keeps its markers and is committed with `Merge-Conflict:`
-   as before. A formatter error, crash or timeout fails open: the commit lands exactly
-   as it would without the retry.
+   as before. When the retry recovers every conflicted path, the commit lands clean and
+   records `Merged-Stale: <paths>` instead — no markers, no follow-up. A formatter
+   error, crash or timeout fails open: the commit lands exactly as it would without the
+   retry.
+
+Limits: import unions are single-line only — a multi-line import is left for a human — and
+a conflict hunk containing any other code is left byte for byte. Paths that merged cleanly
+are never formatted or rewritten.
 
 Budgets: 5 seconds per conflicted file and 15 seconds for the whole pass. No dependency
 is added — a formatter is used only if the repository already installed it. Escape
-hatch: `MOC_RENORMALIZE_DISABLE=1 git commit ...` commits the raw markers. Paths that
-merged cleanly are never formatted or rewritten.
+hatch: `MOC_RENORMALIZE_DISABLE=1 git commit ...` commits the raw markers.
 
 ## Merge train
 
