@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-07
+
+### Added
+
+- **Layered merge train.** `moc train` now defaults to `--layer module`: with a pnpm
+  workspace (`pnpm-workspace.yaml` plus package names) consecutive commits touching the
+  same package form one batch. The batch is cherry-picked first, then only its packages
+  are tested (`pnpm --filter <pkg>... test`), and the whole batch lands or is rolled
+  back as a unit — a failing batch no longer ejects commits from other packages. The
+  report is grouped per batch with package names, the last failing commit and
+  `merged N batches, ejected M batches, skipped K batches`.
+- `--layer auto|module|commit`: `auto` picks module when a usable workspace exists;
+  `commit` keeps the original per-commit behavior; `module` without a usable workspace
+  falls back to commit with a report note.
+- Cross-package commits are handled conservatively as their own batch testing every
+  touched package; commits outside every package become a `(root)` batch whose tests
+  are reported as `skipped: no workspace package`.
+- `src/workspace.js`: a dependency-free pnpm-workspace.yaml reader (packages list),
+  workspace glob expansion, changed-path to package mapping and module grouping.
+
+### Changed
+
+- README (English and 简体中文) documents the layered merge train: validation happens
+  one module at a time, and a failure is confined to that layer.
 ## [2.0.4] - 2026-12-07
 
 ### Documentation

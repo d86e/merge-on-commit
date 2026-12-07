@@ -199,32 +199,62 @@ moc status --json
 
 ## 合并列车
 
-当一条长期分支需要落到已经前进的目标分支上时，`moc train` 会在临时 worktree 里逐提交
-重放、每个提交后跑受影响测试，只把通过的提交快进到目标分支：
+当一条长期分支需要落到已经前进的目标分支上时，`moc train` 会在临时 worktree 里重放
+提交、跑受影响测试，只把通过的部分快进到目标分支。默认分层是 **module**：按 pnpm
+workspace 包逐个验收、逐层落地（见[分层合并列车](#分层合并列车按模块局部验收)）。
 
 ```bash
 moc train --onto main --range main..feature --test "pnpm --filter ...[HEAD] test"
+moc train --onto main --range main..feature --layer module   # 有 workspace 时的默认值
 # 别名：moc merge-train ...
 ```
 
 - range 就是普通的 git range（`<base>..<head>`）；提交按从旧到新在临时 worktree 里以
   cherry-pick 重放，你运行命令的那个 checkout 永远不会进入 rebase 或冲突状态。
-- 测试：默认每个提交后运行 `pnpm --filter "...[<parent>]" test`（parent 是该次
+- `--layer commit` 时，每个提交后运行 `pnpm --filter "...[<parent>]" test`（parent 是该次
   cherry-pick 的基点，因此该过滤器选中被重放提交影响的包）。`--test "<命令>"` 可覆盖，
   命令在 worktree 里用 `sh -c` 执行。没有 pnpm 时跳过测试，并在每条 merged 记录与报告
-  中明确写 `tests: skipped: pnpm not found`，绝不默认"测试通过"。
-- 冲突或测试失败的提交会被 **eject**：worktree 回滚到前一状态、该提交不落地、报告原因，
-  列车继续处理下一个提交。range 里的 merge commit 会以原因 **skipped**。
-- 所有通过的提交在 worktree 中累积，最后快进到目标分支。目标分支若正被检出，就在那个
+  中明确写 `tests: skipped: pnpm not found`，绝不默认"测试通过"。module 分层是每个 batch
+  跑一次测试（见下一节）。
+- `--layer commit` 时，冲突或测试失败的提交会被 **eject**：worktree 回滚到前一状态、该提交
+  不落地、报告原因，列车继续处理下一个提交。range 里的 merge commit 会以原因 **skipped**。
+  module 分层则是整批落地或整批回滚。
+- 所有通过的内容在 worktree 中累积，最后快进到目标分支。目标分支若正被检出，就在那个
   worktree 里做 fast-forward，让索引与工作区一起前进；否则用 old-value CAS 更新 ref。
-- 报告逐条列出 `merged` / `ejected` / `skipped` 及原因，最后给出
-  `merged N, ejected M, skipped K` 汇总与快进结果。只要有提交被 eject，退出码为 1；
-  否则为 0。
+- 报告按提交（`--layer commit`）或按 batch+包名（`--layer module`）逐行列出
+  `merged` / `ejected` / `skipped` 及原因，最后给出汇总与快进结果。只要有内容被 eject，
+  退出码为 1；否则为 0。
 - 临时 worktree 与其临时 hooks 目录在任何情况下（含异常）都会清理；失败时主 checkout
   保持原样（不会留下 `CHERRY_PICK_HEAD` 或半合并状态）。
 
 限制：`--onto` 必须是本地分支（只有分支才能快进）；merge commit 不会被重放；测试命令面对
 的是原样仓库（不会自动安装依赖）；列车只做 fast-forward，从不 push。
+
+
+### 分层合并列车（按模块局部验收）
+
+默认分层就是 `module`：仓库是 pnpm workspace（`pnpm-workspace.yaml` + 各包的
+`package.json` name）时，提交在重放前先按 workspace 包分组。
+
+- 连续修改同一个包的提交归为一个 batch：整批先 cherry-pick，然后只跑该包的
+  `pnpm --filter <pkg>... test`（`...` 后缀同时覆盖其 dependents）。整批通过才作为
+  一个整体落地；整批失败则作为整体回滚，**不会拖累其它 batch**，报告会写明 batch 的包名与
+  最后失败的提交。`--test "<command>"` 可覆盖每批测试命令（每批在 worktree 里跑一次）。
+- 同时改动**多个包**的提交按跨包保守处理：单独成为一个 batch，并测试所有涉及的包
+  （`pnpm --filter a... --filter b... test`），绝不会被悄悄归到某一个包。
+- 不属于任何 workspace 包的提交（根 README、共享配置）成为 `(root)` batch：正常重放，
+  但测试明确标注 `skipped: no workspace package`——对它跑任何包测试都没有意义。
+- `--layer auto` 表示"有可用 workspace 就用 module，否则 commit"；`--layer module` 在
+  没有可用 workspace 时回退到 `--layer commit`，报告里会有 `note:`；`--layer commit`
+  保持原来的逐提交行为。
+
+```bash
+moc train --onto main --range main..feature            # 默认 layer: module
+moc train --onto main --range main..feature --layer commit   # 退回逐提交
+```
+
+汇总按 batch 计数（`merged N batches, ejected M batches, ...`），每行都带包名，因此失败只
+归因到某一层，而不是整趟列车。
 
 ## 限制
 
@@ -233,6 +263,9 @@ moc train --onto main --range main..feature --test "pnpm --filter ...[HEAD] test
 - **import 并集只支持单行语句**：多行 import（以及含其它代码的冲突块）留给人工处理；并集
   从不删除 import。
 - **合并列车会跳过 merge commit，且只做快进**：它不能替代对测试覆盖不到部分的审查。
+- **分层需要 pnpm workspace**：映射依据 `pnpm-workspace.yaml` 与包的 name；没有 workspace
+  时回退到 `--layer commit`。跨包提交单独成批，根目录 batch 的测试会明确标注 skipped，
+  而不是跑一个没有意义的测试。
 
 - **钩子可以被绕过**：IDE 提交（libgit2）、`git commit --no-verify`、改掉 `core.hooksPath` 都不会跑。用 `moc doctor` 和 `status` 审计。
 - **删除、改名、二进制文件跳过**，原样保留。

@@ -3,7 +3,7 @@ import path from "node:path";
 import { git, out } from "./git.js";
 import { readJson, relativeToRepo, repoInfo } from "./repo.js";
 import { commitPaths } from "./commit.js";
-import { renderTrainReport, runTrain } from "./train.js";
+import { LAYERS, renderTrainReport, runTrain } from "./train.js";
 import { preCommit, prepareCommitMsg } from "./hooks.js";
 import { MARKER, VERSION as TOOL_VERSION, init, legacyFields } from "./init.js";
 import { listConflicts, renderConflicts } from "./status.js";
@@ -18,9 +18,10 @@ const USAGE = [
   "  moc init --pin                    keep the hooks dir in config.json (local machine only)",
   "  moc commit -m <msg> [targets...]             commit without touching the index or working tree",
   "  moc status [--json]                          list recorded conflicts",
-  "  moc train --onto <ref> --range <a..b> [--test <cmd>]",
+  "  moc train --onto <ref> --range <a..b> [--test <cmd>] [--layer auto|module|commit]",
   "                                            replay a commit range onto <ref>, test each commit,",
-  "                                            fast-forward the commits that pass (alias: merge-train)",
+  "                                            fast-forward the commits that pass (alias: merge-train);",
+  "                                            module layer groups commits by pnpm workspace package",
   "  moc doctor                                   check the environment",
   "  moc hook <name> [args...]                    internal: called by git",
   "",
@@ -131,19 +132,30 @@ function commandTrain(argv) {
   let onto;
   let range;
   let testCommand;
+  let layer = "module";
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--onto") onto = takeValue(argv, i++, arg);
     else if (arg === "--range") range = takeValue(argv, i++, arg);
     else if (arg === "--test") testCommand = takeValue(argv, i++, arg);
+    else if (arg === "--layer") layer = takeValue(argv, i++, arg);
     else if (arg.startsWith("-")) fail("unknown option: " + arg, 2);
     else fail("unexpected argument: " + arg, 2);
   }
   if (!onto) fail("train needs --onto <ref>", 2);
   if (!range) fail("train needs --range <a..b>", 2);
+  if (!LAYERS.includes(layer)) fail("--layer must be one of " + LAYERS.join(", "), 2);
   const repo = repoInfo(process.cwd());
-  const report = runTrain(repo, { onto, range, testCommand });
+  const report = runTrain(repo, { onto, range, testCommand, layer });
   process.stdout.write(renderTrainReport(report) + "\n");
+  if (report.layer === "module") {
+    for (const batch of report.batches) {
+      if (batch.status === "ejected" && batch.detail) {
+        process.stderr.write("--- batch " + batch.index + " test output ---\n" + batch.detail + "\n");
+      }
+    }
+    process.exit(report.batches.some((batch) => batch.status === "ejected") ? 1 : 0);
+  }
   for (const entry of report.ejected) {
     if (entry.detail) process.stderr.write("--- " + entry.short + " test output ---\n" + entry.detail + "\n");
   }

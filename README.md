@@ -224,34 +224,37 @@ hatch: `MOC_RENORMALIZE_DISABLE=1 git commit ...` commits the raw markers.
 ## Merge train
 
 When a long-running branch has to land on a target that moved, `moc train` replays it
-commit by commit in a throwaway worktree, runs the affected tests after each commit,
-and fast-forwards only the commits that pass:
+in a throwaway worktree, runs the affected tests, and fast-forwards only what passes.
+The default layer is **module**: commits are validated and landed one pnpm workspace
+package at a time (see [Layered merge train](#layered-merge-train-validate-one-module-at-a-time)).
 
 ```bash
 moc train --onto main --range main..feature --test "pnpm --filter ...[HEAD] test"
+moc train --onto main --range main..feature --layer module   # default when a workspace exists
 # alias: moc merge-train ...
 ```
 
 - The range is the usual git range (`<base>..<head>`); commits are replayed oldest
   first as cherry-picks in a temporary worktree, so the checkout you run the command
   from never enters a rebase or conflict state.
-- Tests: by default it runs `pnpm --filter "...[<parent>]" test` after each commit
-  (the parent is the commit the cherry-pick was based on, so the filter selects the
-  packages the replayed commit affects). `--test "<command>"` overrides the command;
-  it runs with `sh -c` inside the worktree. When `pnpm` is not available the tests are
-  skipped and both the merged entries and the report say
-  `tests: skipped: pnpm not found` — nothing is silently assumed to pass.
-- A commit that conflicts or whose tests fail is **ejected**: the worktree is reset to
-  the previous state, nothing from that commit lands, the reason is reported, and the
-  train continues with the next commit. Merge commits in the range are **skipped**
-  with a reason.
+- With `--layer commit`, tests run after each commit: `pnpm --filter "...[<parent>]"
+  test` (the parent is the commit the cherry-pick was based on, so the filter selects
+  the packages the replayed commit affects). `--test "<command>"` overrides the
+  command; it runs with `sh -c` inside the worktree. When `pnpm` is not available the
+  tests are skipped and both the merged entries and the report say
+  `tests: skipped: pnpm not found` — nothing is silently assumed to pass. The module
+  layer runs one test command per batch instead (next section).
+- With `--layer commit`, a commit that conflicts or whose tests fail is **ejected**: the
+  worktree is reset to the previous state, nothing from that commit lands, the reason is
+  reported, and the train continues with the next commit. Merge commits in the range
+  are **skipped** with a reason. The module layer ejects and lands whole batches.
 - Everything that passed accumulates in the worktree and is fast-forwarded onto the
   target branch at the end. If the target branch is checked out, the fast-forward runs
   in that worktree so its index and files follow; otherwise the ref is updated with an
   old-value compare-and-swap.
-- The report lists every commit as `merged`, `ejected` or `skipped` with a reason, then
-  a `merged N, ejected M, skipped K` summary and the fast-forward result. The exit code
-  is 1 when any commit was ejected, 0 otherwise.
+- The report lists what happened per commit (`--layer commit`) or per batch with the
+  package names (`--layer module`), with regions for failures, then a summary and the
+  fast-forward result. The exit code is 1 when anything was ejected, 0 otherwise.
 - The temporary worktree and its temporary hooks directory are always removed, also on
   errors, and the main checkout is left exactly as it was on any failure (no
   `CHERRY_PICK_HEAD`, no half merge).
@@ -259,6 +262,39 @@ moc train --onto main --range main..feature --test "pnpm --filter ...[HEAD] test
 Limitations: `--onto` must name a local branch (only a branch can be fast-forwarded);
 merge commits are not replayed; the test command gets the repository as-is (no
 dependency install is attempted); the train only fast-forwards and never pushes.
+
+### Layered merge train: validate one module at a time
+
+The default layer is `module`: when the repository is a pnpm workspace
+(`pnpm-workspace.yaml` plus each package's `package.json` name), commits are grouped
+by workspace package before they are replayed.
+
+- Consecutive commits that touch the same package form one batch. The whole batch is
+  cherry-picked first, then only that package is tested with
+  `pnpm --filter <pkg>... test` (the `...` suffix also covers its dependents). A
+  passing batch lands as a unit; a failing batch is rolled back as a unit without
+  touching the other batches, and the report names the batch package and the last
+  failing commit. `--test "<command>"` overrides the per-batch command (it runs once
+  per batch, inside the worktree).
+- A commit that touches **several** packages is cross-package: it is handled
+  conservatively as its own batch and every touched package is tested
+  (`pnpm --filter a... --filter b... test`); it is never silently folded into one of
+  the packages.
+- A commit outside every workspace package (root README, shared config) becomes a
+  `(root)` batch. It is replayed normally, but its tests are reported as
+  `skipped: no workspace package` — no package test would be meaningful for it.
+- `--layer auto` means "module when a usable workspace exists, commit otherwise";
+  `--layer module` without a usable workspace falls back to `--layer commit` with a
+  `note:` in the report; `--layer commit` is the original per-commit behavior.
+
+```bash
+moc train --onto main --range main..feature            # layer: module by default
+moc train --onto main --range main..feature --layer commit   # one commit at a time
+```
+
+Result summaries are counted in batches (`merged N batches, ejected M batches, ...`)
+and every line names the packages involved, so a failure is attributed to one layer
+instead of the whole train.
 
 ## Limits
 
@@ -269,6 +305,10 @@ dependency install is attempted); the train only fast-forwards and never pushes.
   other code) are left for a human. The union never deletes an import.
 - **The merge train skips merge commits and only fast-forwards.** It is not a substitute
   for reviewing what the tests do not cover.
+- **Module layering needs a pnpm workspace.** Mapping is by `pnpm-workspace.yaml` plus
+  package names; without one the train falls back to `--layer commit`. A cross-package
+  commit is its own batch, and a root-only batch reports its tests as skipped rather
+  than running something meaningless.
 
 - **Hooks can be bypassed.** IDE commits (libgit2), `git commit --no-verify` and a changed `core.hooksPath` never run them. Use `moc doctor` and the `status` command to audit.
 - **Deletes, renames and binary files are skipped.** They are left exactly as staged.
@@ -304,7 +344,7 @@ cd merge-on-commit
 npm test          # node:test, no dependencies
 ```
 
-Layout: `bin/moc.js` (CLI), `src/{git,repo,base,merge,commit,hooks,init,status,cli,run,format,imports,renormalize,train}.js`, `test/`.
+Layout: `bin/moc.js` (CLI), `src/{git,repo,base,merge,commit,hooks,init,status,cli,run,format,imports,renormalize,train,workspace}.js`, `test/`.
 
 ## License
 

@@ -46,8 +46,9 @@ function worktreeCount(dir) {
   return git(dir, ["worktree", "list", "--porcelain"]).split("\n").filter((line) => line.startsWith("worktree ")).length;
 }
 
-function tempTrainDirs() {
-  return fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith("moc-train-")).sort();
+/** Run moc with its temp directory scoped, so cleanup can be asserted without racing other tests. */
+function scopedTemp() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "moc-train-scope-"));
 }
 
 test("the train merges passing commits, ejects a failing test and continues", () => {
@@ -58,17 +59,13 @@ test("the train merges passing commits, ejects a failing test and continues", ()
   commitFiles(dir, { "c.txt": "three\n" }, "c3");
   git(dir, ["checkout", "-q", "main"]);
   const oldMain = git(dir, ["rev-parse", "main"]);
-  const tempBefore = tempTrainDirs();
+  const scope = scopedTemp();
 
-  const result = moc(dir, [
-    "train",
-    "--onto",
-    "main",
-    "--range",
-    "main..topic",
-    "--test",
-    "if [ -f b.txt ]; then exit 1; fi",
-  ]);
+  const result = moc(
+    dir,
+    ["train", "--onto", "main", "--range", "main..topic", "--test", "if [ -f b.txt ]; then exit 1; fi"],
+    { env: { ...process.env, TMPDIR: scope } },
+  );
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /merged\s+[0-9a-f]{8} c1/);
   assert.match(result.stdout, /ejected\s+[0-9a-f]{8} c2: tests failed/);
@@ -85,7 +82,8 @@ test("the train merges passing commits, ejects a failing test and continues", ()
   assert.equal(fs.existsSync(path.join(dir, "b.txt")), false, "the ejected commit must not land");
   assert.equal(git(dir, ["status", "--porcelain"]), "");
   assert.equal(worktreeCount(dir), 1, "the temporary worktree must be removed");
-  assert.deepEqual(tempTrainDirs(), tempBefore, "temporary worktrees must be cleaned up");
+  assert.deepEqual(fs.readdirSync(scope), [], "temporary worktrees must be cleaned up");
+  fs.rmSync(scope, { recursive: true, force: true });
   assert.equal(spawnSync("git", ["merge-base", "--is-ancestor", oldMain, "main"], { cwd: dir }).status, 0);
 });
 
@@ -97,9 +95,11 @@ test("a conflicting commit is ejected and leaves no cherry-pick state behind", (
   commitFiles(dir, { "topic.txt": "topic other\n" }, "clean-commit");
   git(dir, ["checkout", "-q", "main"]);
   commitFiles(dir, { "shared.txt": "L1\nMAIN\nL3\n" }, "main edit");
-  const tempBefore = tempTrainDirs();
+  const scope = scopedTemp();
 
-  const result = moc(dir, ["train", "--onto", "main", "--range", "main..topic", "--test", "true"]);
+  const result = moc(dir, ["train", "--onto", "main", "--range", "main..topic", "--test", "true"], {
+    env: { ...process.env, TMPDIR: scope },
+  });
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /ejected\s+[0-9a-f]{8} conflict-commit: conflict: shared\.txt/);
   assert.match(result.stdout, /merged\s+[0-9a-f]{8} clean-commit/);
@@ -109,7 +109,8 @@ test("a conflicting commit is ejected and leaves no cherry-pick state behind", (
   assert.equal(fs.existsSync(path.join(dir, ".git", "CHERRY_PICK_HEAD")), false);
   assert.equal(fs.existsSync(path.join(dir, ".git", "MERGE_HEAD")), false);
   assert.equal(worktreeCount(dir), 1);
-  assert.deepEqual(tempTrainDirs(), tempBefore);
+  assert.deepEqual(fs.readdirSync(scope), [], "temporary worktrees must be cleaned up");
+  fs.rmSync(scope, { recursive: true, force: true });
 });
 
 test("when every commit is ejected the target branch does not move", () => {
