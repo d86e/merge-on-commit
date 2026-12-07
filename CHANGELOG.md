@@ -32,6 +32,10 @@ All notable changes to this project are documented here. The format follows
 - New source modules: `src/run.js`, `src/format.js`, `src/imports.js`,
   `src/renormalize.js`, `src/train.js`.
 - Test repositories are created on branch `main`.
+### Published
+
+- npm: `merge-on-commit@1.1.0` on 2026-12-07.
+
 ## [1.0.30] - 2026-12-04
 
 ### Documentation
