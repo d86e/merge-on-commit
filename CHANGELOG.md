@@ -23,6 +23,10 @@ All notable changes to this project are documented here. The format follows
 ### Tests
 
 - 35 tests pass, including the merge train smoke and conflict-recovery cases.
+### Published
+
+- npm: `merge-on-commit@2.0.3` on 2026-12-07.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added
