@@ -14,6 +14,31 @@ All notable changes to this project are documented here. The format follows
 
 - npm: `merge-on-commit@2.1.0` on 2026-12-07.
 
+## [2.2.0] - 2026-12-08
+
+### Added
+
+- **Pre-commit dirty check at the very start of the hook, before the three-way merge.**
+  `git diff --cached --check` refuses staged trailing whitespace, conflict markers and
+  other whitespace errors (exit 1) and prints git's raw report plus the affected files.
+  Untracked, non-ignored junk is listed and refused too: `*.log`, `*.tmp`, `temp.*`,
+  `test.log`, `temp.json`, `*.orig`, `*.rej`, `*.bak`, `.DS_Store`.
+- `MOC_JUNK_ALLOW` lists exceptions (comma-separated patterns or a JSON array, globs
+  allowed); `MOC_CHECK_DISABLE=1` disables the whole gate; internal errors fail open.
+- `src/dirty.js`: the dependency-free matcher, both checks and the stderr report.
+
+### Changed
+
+- README (English and 简体中文) documents the dirty check, its escape hatches and the hook
+  order: dirty check → three-way merge → mechanical recovery.
+- The re-normalization tests stage intentionally dirty whitespace, so they disable the
+  dirty gate; the gate itself is covered by the new tests.
+
+### Tests
+
+- Nine new dirty-check tests: staged conflict markers, trailing whitespace, a clean
+  pass, untracked junk paths, ignored junk, `MOC_JUNK_ALLOW` exceptions,
+  `MOC_CHECK_DISABLE=1`, default-pattern matching, and fail-open on an internal error.
 ## [2.1.0] - 2026-12-07
 
 ### Added

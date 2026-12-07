@@ -8,7 +8,7 @@
 
 **When several agents (or agents and humans) share one git checkout, git will not tell you that your commit is based on an old version. The later commit silently overwrites the earlier one — no error, no conflict, no warning.**
 
-merge-on-commit is a git hook you install once. Before every `git commit` it checks whether the staged content was written from an older version of the file. If it was, it three-way merges the two versions and commits the result. If the two versions genuinely conflict, it first retries the mechanical conflicts automatically (import union plus the repository's own formatter, see [Automatic recovery](#automatic-recovery-of-mechanical-conflicts)); what still conflicts is committed with markers and a `Merge-Conflict` id, and the committer resolves it — nobody is blocked.
+merge-on-commit is a git hook you install once. Before every `git commit` it first refuses a dirty commit (staged whitespace errors and conflict markers, or untracked junk — see [Pre-commit dirty check](#pre-commit-dirty-check)), then checks whether the staged content was written from an older version of the file. If it was, it three-way merges the two versions and commits the result. If the two versions genuinely conflict, it first retries the mechanical conflicts automatically (import union plus the repository's own formatter, see [Automatic recovery](#automatic-recovery-of-mechanical-conflicts)); what still conflicts is committed with markers and a `Merge-Conflict` id, and the committer resolves it — nobody is blocked.
 
 No branches. No worktrees. No change to how anybody works.
 
@@ -243,6 +243,27 @@ the repository's own formatter, the layered merge train for landing a branch, an
 everything that still conflicts. A semantic merge needs its own staged design first; this
 section will be re-checked when it lands.
 
+## Pre-commit dirty check
+
+Before the three-way merge touches anything, the hook refuses a commit that is already
+dirty. Both checks are dependency-free and run in milliseconds:
+
+1. `git diff --cached --check` on the staged content. Trailing whitespace, leftover
+   conflict markers and the other whitespace errors refuse the commit (exit 1); stderr
+   prints git's raw report and the affected files.
+2. Untracked, non-ignored files that look like junk: `*.log`, `*.tmp`, `temp.*`,
+   `test.log`, `temp.json`, `*.orig`, `*.rej`, `*.bak`, `.DS_Store`. They are listed and
+   refuse the commit as well — a dirty working tree is not something the next agent
+   should inherit.
+
+Exceptions: `MOC_JUNK_ALLOW="keep.log,generated/*.log"` (comma list or a JSON array,
+globs allowed), `MOC_CHECK_DISABLE=1` disables both checks. An internal error in the
+check is fail-open: the commit continues to the merge step.
+
+Order inside the hook: dirty check → three-way merge → mechanical recovery. When
+hive-consensus is installed alongside, its optional task-scope enforcement is part of
+the same pre-commit chain.
+
 ## Merge train
 
 When a long-running branch has to land on a target that moved, `moc train` replays it
@@ -333,6 +354,7 @@ instead of the whole train.
   than running something meaningless.
 
 - **Hooks can be bypassed.** IDE commits (libgit2), `git commit --no-verify` and a changed `core.hooksPath` never run them. Use `moc doctor` and the `status` command to audit.
+- **The dirty gate is strict by default.** Untracked files matching the junk patterns must be removed, gitignored, or covered by `MOC_JUNK_ALLOW` before committing; `MOC_CHECK_DISABLE=1` is the escape hatch.
 - **Deletes, renames and binary files are skipped.** They are left exactly as staged.
 - **The working tree stays stale.** After a merge the commit is ahead of the file on disk; that is intentional (the tool never writes files another process may be editing). Run `git checkout -- <path>` when you are ready.
 - **A shared working tree cannot isolate tests.** Two writers in one tree means tests see each other. Prefer a worktree for heavy test loops.
@@ -366,7 +388,7 @@ cd merge-on-commit
 npm test          # node:test, no dependencies
 ```
 
-Layout: `bin/moc.js` (CLI), `src/{git,repo,base,merge,commit,hooks,init,status,cli,run,format,imports,renormalize,train,workspace}.js`, `test/`.
+Layout: `bin/moc.js` (CLI), `src/{git,repo,base,merge,commit,hooks,init,status,cli,run,dirty,format,imports,renormalize,train,workspace}.js`, `test/`.
 
 ## License
 

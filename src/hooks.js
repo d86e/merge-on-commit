@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { applyTree, findResolutions, headConflictIds, mergeId, mergeStale } from "./merge.js";
+import { checkDirtySafely, renderDirtyFailure } from "./dirty.js";
 import { retryConflictedMerge } from "./renormalize.js";
 import { ensureStateDir, readJson, repoInfo, writeJson } from "./repo.js";
 
@@ -11,12 +12,24 @@ const PENDING = "pending.json";
  * merge it (three-way) and let the commit continue. Conflicts are committed
  * with markers instead of blocking — the committer resolves them afterwards.
  *
- * Fails open: an internal error here never blocks a commit.
+ * A dirty check runs before any merge work: staged whitespace errors and conflict
+ * markers, or untracked junk in the working tree, refuse the commit. Internal errors
+ * stay fail-open: only an explicit dirty result returns 1.
  */
 export function preCommit() {
   if (process.env.MOC_DISABLE === "1") return 0;
   try {
     const repo = repoInfo(process.cwd());
+
+    // Cheapest gate first: refuse staged whitespace/conflict markers and untracked
+    // junk before the three-way merge does any work.
+    const dirty = checkDirtySafely(repo, { env: process.env });
+    if (dirty.skipped) {
+      process.stderr.write("[merge-on-commit] dirty check skipped: " + dirty.error + " (the commit continues)\n");
+    } else if (!dirty.ok) {
+      process.stderr.write(renderDirtyFailure(dirty));
+      return 1;
+    }
 
     // A commit that resolves a conflict recorded by an earlier commit must never
     // be merged again: its HEAD still carries the markers, so a merge would nest

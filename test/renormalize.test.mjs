@@ -11,7 +11,9 @@ function commitGit(dir, message, env = {}) {
   return spawnSync("git", ["commit", "-qm", message], {
     cwd: dir,
     encoding: "utf8",
-    env: { ...process.env, MOC_RENORMALIZE_DISABLE: "", ...env },
+    // These fixtures stage intentionally dirty whitespace to exercise re-normalization;
+    // the pre-commit dirty gate is covered by test/dirty.test.mjs, so disable it here.
+    env: { ...process.env, MOC_RENORMALIZE_DISABLE: "", MOC_CHECK_DISABLE: "1", ...env },
   });
 }
 
