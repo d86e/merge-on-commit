@@ -101,9 +101,12 @@ function countCheckFiles(output) {
   return files;
 }
 
-/** Run "git diff --cached --check"; block only leftover conflict markers. */
+/** Hive's own state may legitimately contain conflict markers (learned lessons do). */
+const CHECK_EXCLUDED = [":(exclude).hive/**"];
+
+/** Run "git diff --cached --check"; block only leftover conflict markers outside .hive. */
 export function stagedIssues(repo, { run = git } = {}) {
-  const result = run(["diff", "--cached", "--check"], { cwd: repo.top, allowFail: true });
+  const result = run(["diff", "--cached", "--check", "--", ".", ...CHECK_EXCLUDED], { cwd: repo.top, allowFail: true });
   const raw = String(result.stdout || "").trim();
   const lines = raw.split("\n").filter((line) => /leftover conflict marker/.test(line));
   const output = lines.join("\n").trim();
@@ -117,7 +120,8 @@ export function untrackedJunk(repo, { env = process.env, run = git } = {}) {
     .split("\u0000")
     .filter(Boolean);
   const allow = junkAllowList(env);
-  return paths.filter((file) => matchesJunk(file, DEFAULT_JUNK_PATTERNS) && !matchesJunk(file, allow));
+  return paths.filter((file) => !String(file).replace(/\\/g, "/").startsWith(".hive/")
+    && matchesJunk(file, DEFAULT_JUNK_PATTERNS) && !matchesJunk(file, allow));
 }
 
 /**

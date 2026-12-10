@@ -14,6 +14,14 @@ All notable changes to this project are documented here. The format follows
 
 - npm: `merge-on-commit@2.1.0` on 2026-12-07.
 
+## [2.2.3] - 2026-12-11
+
+### Fixed
+
+- The dirty gate no longer inspects .hive/**: Hive's own state (lessons quoting conflict markers,
+  generated run files) must never stall every agent's commit. Conflict markers outside .hive
+  still refuse the commit, and junk checks skip untracked .hive paths too.
+
 ## [2.2.2] - 2026-12-11
 
 ### Fixed

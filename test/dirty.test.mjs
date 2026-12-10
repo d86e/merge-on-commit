@@ -65,6 +65,17 @@ test("staged trailing whitespace is advisory and does not refuse the commit", ()
   assert.doesNotMatch(result.stderr, /dirty check refused the commit/);
 });
 
+test("conflict markers inside .hive never block a commit", () => {
+  const dir = baseRepo();
+  const before = head(dir);
+  stage(dir, {
+    ".hive/lessons/note.md": "---\nscope: *\n---\n<<<<<<< HEAD\nlesson text\n=======\nother\n>>>>>>> topic\n",
+  });
+
+  const result = commit(dir, "hive lesson with markers");
+  assert.equal(result.status, 0, result.stderr);
+  assert.notEqual(head(dir), before);
+});
 test("a clean staged commit passes the dirty gate", () => {
   const dir = baseRepo();
   const before = head(dir);
