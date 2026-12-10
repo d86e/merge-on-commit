@@ -3,9 +3,9 @@ import { git } from "./git.js";
 /**
  * Pre-commit hygiene gate, dependency-free and millisecond-scale:
  *
- * 1. "git diff --cached --check" on the staged content: conflict markers, trailing
- *    whitespace and any other whitespace error refuse the commit and print git's raw
- *    report plus the affected files.
+ * 1. "git diff --cached --check" on the staged content: leftover conflict markers
+ *    refuse the commit (whitespace warnings are advisory only: real project docs often
+ *    carry trailing spaces, and a first baseline commit must never be blocked by them).
  * 2. untracked, non-ignored junk in the working tree (logs, temp files, editor
  *    leftovers, .DS_Store, .orig/.rej/.bak) is listed and refuses the commit too.
  *
@@ -101,10 +101,12 @@ function countCheckFiles(output) {
   return files;
 }
 
-/** Run "git diff --cached --check"; returns git's raw output and the affected files. */
+/** Run "git diff --cached --check"; block only leftover conflict markers. */
 export function stagedIssues(repo, { run = git } = {}) {
   const result = run(["diff", "--cached", "--check"], { cwd: repo.top, allowFail: true });
-  const output = String(result.stdout || "").trim();
+  const raw = String(result.stdout || "").trim();
+  const lines = raw.split("\n").filter((line) => /leftover conflict marker/.test(line));
+  const output = lines.join("\n").trim();
   return { output, files: countCheckFiles(output) };
 }
 
@@ -168,7 +170,7 @@ export function renderDirtyFailure(report) {
     for (const file of report.junk) lines.push("    " + file);
   }
   lines.push(
-    "  fix: remove the whitespace/conflict markers, delete or gitignore the junk files, or list exceptions in MOC_JUNK_ALLOW; set MOC_CHECK_DISABLE=1 to bypass this check.",
+    "  fix: remove the leftover conflict markers, delete or gitignore the junk files, or list exceptions in MOC_JUNK_ALLOW; set MOC_CHECK_DISABLE=1 to bypass this check.",
   );
   return lines.join("\n") + "\n";
 }

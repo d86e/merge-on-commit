@@ -54,17 +54,15 @@ test("staged conflict markers refuse the commit and print git's raw report", () 
   assert.equal(head(dir), before, "no commit may be created");
 });
 
-test("staged trailing whitespace refuses the commit", () => {
+test("staged trailing whitespace is advisory and does not refuse the commit", () => {
   const dir = baseRepo();
   const before = head(dir);
   stage(dir, { "clean.txt": "line with space \n" });
 
   const result = commit(dir, "trailing whitespace");
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /dirty check refused the commit/);
-  assert.match(result.stderr, /trailing whitespace/);
-  assert.match(result.stderr, /clean\.txt/);
-  assert.equal(head(dir), before);
+  assert.equal(result.status, 0, result.stderr);
+  assert.notEqual(head(dir), before);
+  assert.doesNotMatch(result.stderr, /dirty check refused the commit/);
 });
 
 test("a clean staged commit passes the dirty gate", () => {

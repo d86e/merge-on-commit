@@ -14,6 +14,14 @@ All notable changes to this project are documented here. The format follows
 
 - npm: `merge-on-commit@2.1.0` on 2026-12-07.
 
+## [2.2.2] - 2026-12-11
+
+### Fixed
+
+- Re-apply the 2.2.1 dirty-gate fix that was lost in its release commit: trailing whitespace is
+  advisory; only leftover conflict markers refuse a commit. A new project's first baseline
+  commit (user docs, generated lesson frontmatter) must never be blocked.
+
 ## [2.2.1] - 2026-12-10
 
 ### Fixed
