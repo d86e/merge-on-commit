@@ -9,8 +9,13 @@ import { git } from "./git.js";
  * 2. untracked, non-ignored junk in the working tree (logs, temp files, editor
  *    leftovers, .DS_Store, .orig/.rej/.bak) is listed and refuses the commit too.
  *
- * MOC_CHECK_DISABLE=1 turns both checks off; MOC_JUNK_ALLOW lists exceptions (comma
- * separated patterns, or a JSON array). Every internal error is fail-open.
+ * Tool and host state directories are NEVER inspected: .hive, .claude, .codex, .dsh,
+ * .zsh, .agents, .cursor, .vscode, .idea (extend with MOC_CHECK_IGNORE). Their files may
+ * contain arbitrary bytes and must not be able to stall every agent's commit.
+ *
+ * Policy: block only leftover conflict markers and untracked junk outside those paths.
+ * Whitespace never blocks. MOC_CHECK_DISABLE=1 turns both checks off; MOC_JUNK_ALLOW lists
+ * junk exceptions (comma patterns or a JSON array). Every internal error is fail-open.
  */
 export const DEFAULT_JUNK_PATTERNS = [
   "*.log",
@@ -26,6 +31,57 @@ export const DEFAULT_JUNK_PATTERNS = [
 
 const DISABLE_ENV = "MOC_CHECK_DISABLE";
 const ALLOW_ENV = "MOC_JUNK_ALLOW";
+const IGNORE_ENV = "MOC_CHECK_IGNORE";
+
+/** Tool/host state directories the gate never inspects. */
+export const DEFAULT_EXEMPT_DIRS = [
+  ".hive",
+  ".claude",
+  ".codex",
+  ".dsh",
+  ".zsh",
+  ".agents",
+  ".cursor",
+  ".vscode",
+  ".idea",
+];
+
+/** Extra exempt path globs from MOC_CHECK_IGNORE (comma list or JSON array). */
+function exemptGlobs(env = process.env) {
+  const raw = env && env[IGNORE_ENV] ? String(env[IGNORE_ENV]).trim() : "";
+  const extras = [];
+  if (raw !== "") {
+    let values = null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) values = parsed;
+    } catch {
+      values = null;
+    }
+    for (const value of values ?? raw.split(",")) {
+      const pattern = String(value).trim();
+      if (pattern !== "") extras.push(pattern);
+    }
+  }
+  return extras;
+}
+
+/** Is this repository-relative path inside a never-inspected state directory? */
+export function isExemptPath(file, env = process.env) {
+  const target = String(file).replace(/\\/g, "/").replace(/^\.\//, "");
+  for (const dir of DEFAULT_EXEMPT_DIRS) {
+    if (target === dir || target.startsWith(dir + "/")) return true;
+  }
+  for (const pattern of exemptGlobs(env)) {
+    try {
+      const regex = globToRegExp(pattern);
+      if (regex.test(target) || regex.test(target.split("/").pop() || target)) return true;
+    } catch {
+      // A bad user pattern must not break the check.
+    }
+  }
+  return false;
+}
 
 /** Split MOC_JUNK_ALLOW: JSON array when it parses as one, otherwise commas. */
 export function junkAllowList(env = process.env) {
@@ -102,13 +158,16 @@ function countCheckFiles(output) {
 }
 
 /** Hive's own state may legitimately contain conflict markers (learned lessons do). */
-const CHECK_EXCLUDED = [":(exclude).hive/**"];
-
-/** Run "git diff --cached --check"; block only leftover conflict markers outside .hive. */
-export function stagedIssues(repo, { run = git } = {}) {
-  const result = run(["diff", "--cached", "--check", "--", ".", ...CHECK_EXCLUDED], { cwd: repo.top, allowFail: true });
-  const raw = String(result.stdout || "").trim();
-  const lines = raw.split("\n").filter((line) => /leftover conflict marker/.test(line));
+/** Run "git diff --cached --check"; block only leftover conflict markers outside exempt dirs. */
+export function stagedIssues(repo, { run = git, env = process.env } = {}) {
+  const result = run(["diff", "--cached", "--check"], { cwd: repo.top, allowFail: true });
+  const lines = String(result.stdout || "")
+    .split("\n")
+    .filter((line) => /leftover conflict marker/.test(line))
+    .filter((line) => {
+      const match = line.match(/^(.+?):\d+: /);
+      return match === null || !isExemptPath(match[1], env);
+    });
   const output = lines.join("\n").trim();
   return { output, files: countCheckFiles(output) };
 }
@@ -120,7 +179,7 @@ export function untrackedJunk(repo, { env = process.env, run = git } = {}) {
     .split("\u0000")
     .filter(Boolean);
   const allow = junkAllowList(env);
-  return paths.filter((file) => !String(file).replace(/\\/g, "/").startsWith(".hive/")
+  return paths.filter((file) => !isExemptPath(file, env)
     && matchesJunk(file, DEFAULT_JUNK_PATTERNS) && !matchesJunk(file, allow));
 }
 
@@ -130,7 +189,7 @@ export function untrackedJunk(repo, { env = process.env, run = git } = {}) {
  */
 export function checkDirty(repo, { env = process.env, run = git } = {}) {
   if (env && env[DISABLE_ENV] === "1") return { ok: true, disabled: true, files: [], output: "", junk: [] };
-  const staged = stagedIssues(repo, { run });
+  const staged = stagedIssues(repo, { run, env });
   const junk = untrackedJunk(repo, { env, run });
   return {
     ok: staged.output === "" && junk.length === 0,

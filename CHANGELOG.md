@@ -14,6 +14,15 @@ All notable changes to this project are documented here. The format follows
 
 - npm: `merge-on-commit@2.1.0` on 2026-12-07.
 
+## [2.2.4] - 2026-12-11
+
+### Fixed
+
+- The dirty gate now has an explicit inspection policy: it blocks only leftover conflict markers
+  and untracked junk, and never looks inside tool/host state directories (.hive, .claude, .codex,
+  .dsh, .zsh, .agents, .cursor, .vscode, .idea). Their files may contain arbitrary bytes and must
+  not be able to stall every agent's commit. MOC_CHECK_IGNORE extends the never-inspected paths.
+
 ## [2.2.3] - 2026-12-11
 
 ### Fixed

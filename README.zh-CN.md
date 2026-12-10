@@ -217,12 +217,16 @@ moc status --json
 
 在三方合并动任何东西之前，钩子会先拒绝一个已经脏了的提交。两项检查都零依赖、毫秒级：
 
-1. 对暂存内容跑 `git diff --cached --check`：残留的冲突标记会拒绝提交（exit 1），
-   stderr 打印 git 的原始报告和受影响文件。尾随空白只提示、不再拒绝提交——真实文档
-   经常带尾随空格，首次基线提交不能被它卡死。
+1. 暂存文件里的残留冲突标记会拒绝提交（exit 1），stderr 打印 git 的原始报告和受影响文件。
+   尾随空白只提示、不再拒绝提交——真实文档经常带尾随空格，首次基线提交不能被它卡死。
 2. 未跟踪且未被忽略、看起来像垃圾的文件：`*.log`、`*.tmp`、`temp.*`、`test.log`、
    `temp.json`、`*.orig`、`*.rej`、`*.bak`、`.DS_Store`。它们会被逐条列出并拒绝提交——
    脏工作区不该留给下一个智能体继承。
+
+**从不检查**（两项检查都不看）：`.hive/`、`.claude/`、`.codex/`、`.dsh/`、`.zsh/`、
+`.agents/`、`.cursor/`、`.vscode/`、`.idea/`。这些是工具与宿主的状态目录：里面文件可能含
+任意文本（lesson 可能引用冲突标记），绝不能因此让所有 agent 的提交罢工。用
+`MOC_CHECK_IGNORE="custom/**,**/*.snap"` 追加（逗号分隔或 JSON 数组）。
 
 例外：`MOC_JUNK_ALLOW="keep.log,generated/*.log"`（逗号分隔或 JSON 数组，支持 glob），
 `MOC_CHECK_DISABLE=1` 关闭两项检查。检查内部异常按 fail-open 处理：提交继续进入合并步骤。

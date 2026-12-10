@@ -248,14 +248,19 @@ section will be re-checked when it lands.
 Before the three-way merge touches anything, the hook refuses a commit that is already
 dirty. Both checks are dependency-free and run in milliseconds:
 
-1. `git diff --cached --check` on the staged content. Leftover conflict markers refuse
-   the commit (exit 1) and stderr prints git's raw report and the affected files.
-   Trailing whitespace is advisory only: real documentation often carries it, and a
-   first baseline commit must never be blocked by it.
+1. Leftover conflict markers in staged files refuse the commit (exit 1) and stderr prints
+   git's raw report and the affected files. Trailing whitespace is advisory only: real
+   documentation often carries it, and a first baseline commit must never be blocked by it.
 2. Untracked, non-ignored files that look like junk: `*.log`, `*.tmp`, `temp.*`,
    `test.log`, `temp.json`, `*.orig`, `*.rej`, `*.bak`, `.DS_Store`. They are listed and
    refuse the commit as well — a dirty working tree is not something the next agent
    should inherit.
+
+**Never inspected** (neither check looks inside): `.hive/`, `.claude/`, `.codex/`,
+`.dsh/`, `.zsh/`, `.agents/`, `.cursor/`, `.vscode/`, `.idea/`. These are tool and host
+state directories: their files may contain arbitrary text (a lesson may quote conflict
+markers) and must never be able to stall every agent's commit. Extend the list with
+`MOC_CHECK_IGNORE="custom/**,**/*.snap"` (comma patterns or a JSON array).
 
 Exceptions: `MOC_JUNK_ALLOW="keep.log,generated/*.log"` (comma list or a JSON array,
 globs allowed), `MOC_CHECK_DISABLE=1` disables both checks. An internal error in the

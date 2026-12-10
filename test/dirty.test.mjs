@@ -76,6 +76,32 @@ test("conflict markers inside .hive never block a commit", () => {
   assert.equal(result.status, 0, result.stderr);
   assert.notEqual(head(dir), before);
 });
+test("conflict markers and junk inside tool state dirs never block", () => {
+  const dir = baseRepo();
+  const before = head(dir);
+  stage(dir, {
+    ".claude/settings.json": "<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> topic\n",
+    ".codex/prompts/q.md": "<<<<<<< ours\n>>>>>>> theirs\n",
+  });
+  write(dir, ".dsh/debug.log", "junk log\n");
+
+  const result = commit(dir, "tool state");
+  assert.equal(result.status, 0, result.stderr);
+  assert.notEqual(head(dir), before);
+});
+
+test("MOC_CHECK_IGNORE extends the never-inspected paths", () => {
+  const dir = baseRepo();
+  const before = head(dir);
+  stage(dir, { "custom/notes.txt": "<<<<<<< HEAD\nours\n>>>>>>> theirs\n" });
+
+  const blocked = commit(dir, "custom marker");
+  assert.equal(blocked.status, 1, blocked.stderr);
+
+  const allowed = commit(dir, "custom marker ignored", { MOC_CHECK_IGNORE: "custom/**" });
+  assert.equal(allowed.status, 0, allowed.stderr);
+  assert.notEqual(head(dir), before);
+});
 test("a clean staged commit passes the dirty gate", () => {
   const dir = baseRepo();
   const before = head(dir);
