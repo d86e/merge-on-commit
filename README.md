@@ -8,7 +8,7 @@
 
 **When several agents (or agents and humans) share one git checkout, git will not tell you that your commit is based on an old version. The later commit silently overwrites the earlier one — no error, no conflict, no warning.**
 
-merge-on-commit is a git hook you install once. Before every `git commit` it first refuses a dirty commit (staged whitespace errors and conflict markers, or untracked junk — see [Pre-commit dirty check](#pre-commit-dirty-check)), then checks whether the staged content was written from an older version of the file. If it was, it three-way merges the two versions and commits the result. If the two versions genuinely conflict, it first retries the mechanical conflicts automatically (import union plus the repository's own formatter, see [Automatic recovery](#automatic-recovery-of-mechanical-conflicts)); what still conflicts is committed with markers and a `Merge-Conflict` id, and the committer resolves it — nobody is blocked.
+merge-on-commit is a git hook you install once. Before every `git commit` it first refuses a dirty commit (leftover conflict markers, or untracked junk — see [Pre-commit dirty check](#pre-commit-dirty-check)), then checks whether the staged content was written from an older version of the file. If it was, it three-way merges the two versions and commits the result. If the two versions genuinely conflict, it first retries the mechanical conflicts automatically (import union plus the repository's own formatter, see [Automatic recovery](#automatic-recovery-of-mechanical-conflicts)); what still conflicts is committed with markers and a `Merge-Conflict` id, and the committer resolves it — nobody is blocked.
 
 No branches. No worktrees. No change to how anybody works.
 
@@ -248,9 +248,10 @@ section will be re-checked when it lands.
 Before the three-way merge touches anything, the hook refuses a commit that is already
 dirty. Both checks are dependency-free and run in milliseconds:
 
-1. `git diff --cached --check` on the staged content. Trailing whitespace, leftover
-   conflict markers and the other whitespace errors refuse the commit (exit 1); stderr
-   prints git's raw report and the affected files.
+1. `git diff --cached --check` on the staged content. Leftover conflict markers refuse
+   the commit (exit 1) and stderr prints git's raw report and the affected files.
+   Trailing whitespace is advisory only: real documentation often carries it, and a
+   first baseline commit must never be blocked by it.
 2. Untracked, non-ignored files that look like junk: `*.log`, `*.tmp`, `temp.*`,
    `test.log`, `temp.json`, `*.orig`, `*.rej`, `*.bak`, `.DS_Store`. They are listed and
    refuse the commit as well — a dirty working tree is not something the next agent

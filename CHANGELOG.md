@@ -14,6 +14,15 @@ All notable changes to this project are documented here. The format follows
 
 - npm: `merge-on-commit@2.1.0` on 2026-12-07.
 
+## [2.2.1] - 2026-12-10
+
+### Fixed
+
+- The pre-commit dirty gate no longer refuses commits for trailing whitespace. It blocks only
+  leftover conflict markers; whitespace is advisory. A fresh project's first baseline commit
+  (generated lessons, user docs with trailing spaces) could otherwise never be created, which
+  made Hive unusable on a new repository.
+
 ## [2.2.0] - 2026-12-08
 
 ### Added
